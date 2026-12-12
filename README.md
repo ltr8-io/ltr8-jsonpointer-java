@@ -103,8 +103,9 @@ pointer.writeText(builder);                                              // appe
 sequence of code points and its text is well-formed UTF-8. `parent()` of the empty pointer throws
 `IllegalStateException`. Each writer into a `byte[]` returns the index after what it wrote, and refuses an array too
 short from the offset with an `IndexOutOfBoundsException` before writing anything; `textOctets()` and
-`fragmentOctets()` say how many it writes. A pointer parsed from a whole `String` holds it as its text, and any
-other makes its text once, when first asked.
+`fragmentOctets()` say how many it writes, and throw `ArithmeticException` where that is more than an `int` holds, as
+`fragment()` does. A pointer parsed from a whole `String` holds it as its text, and any other makes its text once,
+when first asked.
 
 ## The caller's functions
 

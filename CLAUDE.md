@@ -178,8 +178,14 @@ Each is easy to break silently; the test that holds it is named.
   `FragmentParseTest.theFragmentIsWrittenWithTheFewestEncodingsInUpperCase`).
 - **An array index's value is at most 2^53 - 1**, the greatest integer every port holds exactly; past it, and for a
   token that is no index, it is -1 (`ArrayIndexTest.theValueIsFromZeroToTwoToTheFiftyThreeLessOne`).
-- **A writer into a `byte[]` refuses an array with less room than its count, `textOctets()` or `fragmentOctets()`,
-  before writing anything** (`ValueTest.aWriterRefusesAnArrayTooShortBeforeWritingAnything`).
+- **A writer into a `byte[]` refuses an array too short before writing anything**
+  (`ValueTest.aWriterRefusesAnArrayTooShortBeforeWritingAnything`).
+- **Octets are counted in a `long`**: a pointer's tokens may share one `String`, so a small pointer's text may be past
+  an int. There `textOctets()`, `fragmentOctets()` and `fragment()` throw `ArithmeticException`, and a writer refuses
+  before writing anything (`ValueTest.aTextPastAnIntIsNeverMiscountedNorBegun`,
+  `ValueTest.aFragmentPastAnIntIsNeverMiscountedNorBegun`).
+- **A long text is made in a builder of its own length**, so that a text that fits a `String` is given
+  (`ValueTest.aLongTextIsMadeInABuilderOfItsOwnLength`, which holds the size; no test makes such a text).
 - **A refused text is quoted by the rule every ltr8 library shares** (`Quoting`): its first 40 code points, every
   control, format, separator and surrogate escaped (`RefusedTextQuotingTest`).
 - **The public surface is the one the hub's `docs/surface.md` names**, and nothing else is public

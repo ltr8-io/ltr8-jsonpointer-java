@@ -56,6 +56,8 @@ public final class JsonPointer {
      */
     private static final int MAX_TEXT_OCTETS = 3;
     private static final int MAX_FRAGMENT_OCTETS = 9;
+    /** Characters unescaped from which a text's builder is sized by a count: eight times it is well within an int. */
+    private static final int LONG_TEXT = 1 << 26;
 
     private final String[] tokens;
     /** The text, held from a parse of a whole {@code String} or once {@link #text()} has made it. */
@@ -634,15 +636,44 @@ public final class JsonPointer {
         return new JsonPointer(child, null);
     }
 
-    /** The text, §3: a {@code /} before each token, {@code ~} written {@code ~0} and {@code /} written {@code ~1}. */
+    /**
+     * The text, §3: a {@code /} before each token, {@code ~} written {@code ~0} and {@code /} written {@code ~1}.
+     *
+     * @throws OutOfMemoryError if the text is longer than a {@code String} can be
+     */
     public String text() {
         String held = text;
         if (held == null) {
-            StringBuilder out = new StringBuilder(tokens.length * 8);
+            StringBuilder out = new StringBuilder(textCapacity());
             appendText(out);
             text = held = out.toString();
         }
         return held;
+    }
+
+    /**
+     * The characters {@link #text()} makes room for. For a long text they are its own length: a builder that doubled
+     * its way there could pass what a {@code String} holds where the text does not. Any other text is spared the count.
+     * A text longer than an int is given the most an int holds, which the JDK refuses as it does any such
+     * {@code String}.
+     */
+    int textCapacity() {
+        long length = tokens.length;
+        for (String token : tokens) {
+            length += token.length();
+        }
+        if (length < LONG_TEXT) {
+            return tokens.length * 8;
+        }
+        for (String token : tokens) {
+            for (int i = 0; i < token.length(); i++) {
+                char c = token.charAt(i);
+                if (c == '~' || c == '/') {
+                    length++;
+                }
+            }
+        }
+        return (int) Math.min(length, Integer.MAX_VALUE);
     }
 
     /**
@@ -676,9 +707,18 @@ public final class JsonPointer {
         }
     }
 
-    /** The octets of the text in UTF-8: what {@link #writeText(byte[], int)} writes. */
+    /**
+     * The octets of the text in UTF-8: what {@link #writeText(byte[], int)} writes.
+     *
+     * @throws ArithmeticException if they are more than {@link Integer#MAX_VALUE}
+     */
     public int textOctets() {
-        int octets = 0;
+        return Math.toIntExact(countText());
+    }
+
+    /** In a {@code long}: the tokens may share one {@code String}, so a small pointer's text may be past an int. */
+    private long countText() {
+        long octets = 0;
         for (String token : tokens) {
             octets++;
             for (int i = 0; i < token.length(); i++) {
@@ -702,13 +742,14 @@ public final class JsonPointer {
      * Writes the {@link #text()} in UTF-8 into {@code destination} from {@code offset}.
      *
      * @return the index after the last octet written, {@code offset + textOctets()}
-     * @throws IndexOutOfBoundsException if {@code destination} holds fewer than {@link #textOctets()} octets from
-     *         {@code offset}, before anything is written
+     * @throws IndexOutOfBoundsException if {@code destination} holds fewer octets from {@code offset} than the text
+     *         is written in, as every array does where they are more than {@link Integer#MAX_VALUE}, before anything is
+     *         written
      * @throws NullPointerException if {@code destination} is null
      */
     public int writeText(byte[] destination, int offset) {
         if (!roomForAny(Objects.requireNonNull(destination, "destination"), offset, MAX_TEXT_OCTETS)) {
-            Objects.checkFromIndexSize(offset, textOctets(), destination.length);
+            Objects.checkFromIndexSize(offset, countText(), destination.length);
         }
         int at = offset;
         for (String token : tokens) {
@@ -755,6 +796,9 @@ public final class JsonPointer {
      * The fragment, §6, without a {@code #}: the {@link #text()} in UTF-8, each octet RFC 3986's {@code fragment}
      * does not admit as itself percent-encoded in upper case, as RFC 3986 §2.1 recommends, and every other written
      * as it is. A fragment has many spellings; this is the one with the fewest percent-encodings.
+     *
+     * @throws ArithmeticException if the fragment is longer than {@link Integer#MAX_VALUE}, as {@link #fragmentOctets()}
+     * @throws OutOfMemoryError if it is not, and is longer than an array can be
      */
     public String fragment() {
         byte[] octets = new byte[fragmentOctets()];
@@ -762,9 +806,17 @@ public final class JsonPointer {
         return new String(octets, StandardCharsets.ISO_8859_1);
     }
 
-    /** The octets of the {@link #fragment()}, each an ASCII character: what {@link #writeFragment} writes. */
+    /**
+     * The octets of the {@link #fragment()}, each an ASCII character: what {@link #writeFragment} writes.
+     *
+     * @throws ArithmeticException if they are more than {@link Integer#MAX_VALUE}
+     */
     public int fragmentOctets() {
-        int octets = 0;
+        return Math.toIntExact(countFragment());
+    }
+
+    private long countFragment() {
+        long octets = 0;
         for (String token : tokens) {
             octets++;
             for (int i = 0; i < token.length(); i++) {
@@ -788,13 +840,14 @@ public final class JsonPointer {
      * Writes the {@link #fragment()} as ASCII octets into {@code destination} from {@code offset}.
      *
      * @return the index after the last octet written, {@code offset + fragmentOctets()}
-     * @throws IndexOutOfBoundsException if {@code destination} holds fewer than {@link #fragmentOctets()} octets from
-     *         {@code offset}, before anything is written
+     * @throws IndexOutOfBoundsException if {@code destination} holds fewer octets from {@code offset} than the fragment
+     *         is written in, as every array does where they are more than {@link Integer#MAX_VALUE}, before anything is
+     *         written
      * @throws NullPointerException if {@code destination} is null
      */
     public int writeFragment(byte[] destination, int offset) {
         if (!roomForAny(Objects.requireNonNull(destination, "destination"), offset, MAX_FRAGMENT_OCTETS)) {
-            Objects.checkFromIndexSize(offset, fragmentOctets(), destination.length);
+            Objects.checkFromIndexSize(offset, countFragment(), destination.length);
         }
         return encodeFragment(destination, offset);
     }
@@ -847,11 +900,18 @@ public final class JsonPointer {
      * {@code perUnit} octets for each UTF-16 unit, so that a writer counts its octets only where it may not.
      */
     private boolean roomForAny(byte[] destination, int offset, int perUnit) {
-        long most = 0;
-        for (String token : tokens) {
-            most += 1 + (long) perUnit * token.length();
+        if (offset < 0 || offset > destination.length) {
+            return false;
         }
-        return offset >= 0 && offset <= destination.length && destination.length - offset >= most;
+        // Taken from the room and left once there is none: the sum over every token may be past a long.
+        long room = destination.length - offset;
+        for (String token : tokens) {
+            room -= 1 + (long) perUnit * token.length();
+            if (room < 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static int writePercent(int octet, byte[] destination, int at) {

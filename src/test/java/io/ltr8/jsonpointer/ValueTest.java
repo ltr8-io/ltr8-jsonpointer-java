@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
@@ -142,6 +143,41 @@ class ValueTest {
             }
             assertEquals(offset + octets, writer.apply(new byte[offset + octets], offset));
         }
+    }
+
+    @Test
+    void aTextPastAnIntIsNeverMiscountedNorBegun() {
+        // 4,297,065,814 octets, which an int counts as 2,098,518: fewer than the array holds.
+        JsonPointer pointer = sharing("€", 1366);
+        byte[] out = new byte[2_098_534];
+        assertThrows(ArithmeticException.class, pointer::textOctets);
+        assertThrows(IndexOutOfBoundsException.class, () -> pointer.writeText(out, 0));
+        assertArrayEquals(new byte[out.length], out);
+    }
+
+    @Test
+    void aFragmentPastAnIntIsNeverMiscountedNorBegun() {
+        // 4,303,356,360 octets, which an int counts as 8,389,064: fewer than the array holds.
+        JsonPointer pointer = sharing("€", 456);
+        byte[] out = new byte[8_389_080];
+        assertThrows(ArithmeticException.class, pointer::fragmentOctets);
+        assertThrows(ArithmeticException.class, pointer::fragment);
+        assertThrows(IndexOutOfBoundsException.class, () -> pointer.writeFragment(out, 0));
+        assertArrayEquals(new byte[out.length], out);
+    }
+
+    @Test
+    void aLongTextIsMadeInABuilderOfItsOwnLength() {
+        // By the number of tokens these would be 512 and 16,384, and 2^28 tokens, too many for a test, past an int.
+        assertEquals((64 << 20) + 64, sharing("a", 64).textCapacity());
+        assertEquals((128 << 20) + 64, sharing("~", 64).textCapacity());
+        assertEquals(Integer.MAX_VALUE, sharing("a", 2048).textCapacity());
+        assertEquals(16, JsonPointer.of("a", "b").textCapacity());
+    }
+
+    /** A pointer whose tokens are one {@code String} of 2^20 characters, so that only what it writes is large. */
+    private static JsonPointer sharing(String character, int tokens) {
+        return JsonPointer.of(Collections.nCopies(tokens, character.repeat(1 << 20)));
     }
 
     @Test
