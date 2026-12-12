@@ -3,9 +3,9 @@
 A Java library, `io.ltr8.jsonpointer`, for the JSON Pointer of RFC 6901. Its runtime dependencies are of the ltr8 family
 alone: it may depend on another ltr8 library, and on nothing outside the family. It has none.
 
-The repository holds the build and no source yet. The library is being prepared within the TSON implementations for
-Java and TypeScript, which write and confirm it first, and it moves here once they have confirmed it. What the library
-answers is settled at the hub, and `README.md` and this file gain their account of it in the change that brings it.
+The library reads a pointer's text (§3) and its URI fragment identifier (§6) to its reference tokens and writes them
+back, and answers §4's rule for a token that indexes an array. It evaluates nothing against a document. What it
+answers is settled at the hub.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -31,15 +31,21 @@ This repository is the Java port of the ltr8-jsonpointer project, one library in
 - **The version is the project's.** `X.Y.Z` means the same answers in every port, but for the differences
   `docs/differences.md` lists, and a release is cut in every port together.
 
-The TSON implementation for Java is `litterat/ltr8-io-tson-java`, where the library is prepared. A commit imported from there
-carries an `Imported-from:` trailer naming the original, and an issue or pull request such a message names is that
-repository's (`litterat/ltr8-io-tson-java#N`).
+The TSON implementation for Java is `litterat/ltr8-io-tson-java`, where the library is prepared and from which it is
+imported. A commit imported from there carries an `Imported-from:` trailer naming the original, and an issue or pull
+request such a message names is that repository's (`litterat/ltr8-io-tson-java#N`).
+
+**The value is the library's own `JsonPointer`.** The JDK has no type for a JSON Pointer: `java.net.URI` hands back a
+fragment as text, and nothing in the JDK reads it to tokens. `JsonPointer` is immutable and equal by its tokens, and
+holds the functions over it as its static members.
 
 ## Build
 
 ```
+scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
 ./gradlew test --tests "io.ltr8.jsonpointer.<a test class>"
+./gradlew parseAllocation        # what each parse allocates, in the interpreter; `test` runs it
 ./gradlew publishToMavenLocal    # unsigned, and needs no key
 scripts/check-line-length.sh     # lines this working tree adds over 125 characters
 ```
@@ -50,9 +56,17 @@ and on the latest by running the build under each (`JAVA_HOME`).
 JDKs on the development machine are installed with SDKMAN, one directory a version under
 `~/.sdkman/candidates/java/` (list it for what is there): `JAVA_HOME=~/.sdkman/candidates/java/<version> ./gradlew build`.
 
-The module is `io.ltr8.jsonpointer`, and exports the one package of that name. `src/main/java/module-info.java` is written
-with the first type: a module cannot export a package that holds none, so there is no module descriptor while there is no
-source.
+The module is `io.ltr8.jsonpointer`, and exports the one package of that name and requires nothing.
+
+The tests include the project's conformance suite, which `HubVectorsTest` reads from `.suite/cases/` through
+`HubSuite`: the hub's `conformance/cases/` at the commit `SUITE_PIN` names, whose `README.md` is the contract the
+reader is written to. `scripts/fetch-suite.sh` fetches it, from the sibling `../ltr8-jsonpointer` when that holds the
+commit and otherwise from GitHub, replaces a `.suite/` at another commit and leaves one at the pin alone. CI runs it
+before the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the reader fails and says to run the
+script; it never skips. `.suite/` is ignored by git and is in no jar. The reader is the test package `io.ltr8.vectors`,
+which reads version 2 of the case format every ltr8 hub's suite shares. A run reports its totals in the test's output
+(`build/test-results/test/TEST-io.ltr8.jsonpointer.HubVectorsTest.xml`): every case run and passed, none skipped.
+Moving the pin is a change of its own, and the report gives the count of cases run.
 
 ## A change
 
@@ -143,4 +157,42 @@ part; the upload is `curl`.
 
 Each is easy to break silently; the test that holds it is named.
 
-None is stated yet. An invariant is added here with the code that keeps it and the test that holds it.
+- **The whole text is judged before any token is walked.** `PointerScanner` makes two passes, so a refused text is
+  never handed to a caller's `JsonPointerValue`, and a pointer's array is sized once
+  (`CallerFunctionsTest.aRefusedTextIsNeverHandedAToken`).
+- **The refusal is the first in text order of the lowest layer that refuses**: the fragment's grammar (`CHARACTER`,
+  `PERCENT`), then the encoding (`ENCODING`), then the pointer (`START`, `ESCAPE`). `Reason` declares them in that
+  order (`TextParseTest.theEncodingIsJudgedBeforeThePointer`, `TextParseTest.theFirstRefusalOfThePointerIsGiven`,
+  `PublicSurfaceTest.theReasonsAreTheFiveCodesInLayerOrder`).
+- **An index counts the caller's unit from the start of the caller's buffer**: UTF-16 units over a `CharSequence`,
+  octets over a `byte[]`, never from the start of the range
+  (`TextParseTest.aRangeIsReadInPlaceAndItsIndicesAreIntoTheBuffer`, `TextParseTest.theRefusalOverOctetsCountsOctets`).
+- **Escapes are read from left to right**, so `~01` is the token `~1`, as §4 requires; a `~` is written before a `/`
+  is (`TextParseTest.escapesAreReadLeftToRightSoTildeZeroOneIsTildeOne`, `ValueTest.theTextEscapesTildeBeforeSlash`).
+- **A pointer is a sequence of code points.** A lone surrogate in a `CharSequence` and octets that are not
+  well-formed UTF-8 are refused as `ENCODING`, and `of` and `child` refuse a token holding a lone surrogate, so every
+  text written is well-formed UTF-8 (`TextParseTest.aLoneSurrogateIsRefusedAtItselfWhereverItIs`,
+  `ValueTest.aTokenMustBeAStringOfCodePoints`).
+- **The fragment is RFC 3986's `fragment` without the `#`**, ASCII alone, and a fragment is written with the fewest
+  percent-encodings, in upper case (`FragmentParseTest.theHashIsNotPartOfTheFragment`,
+  `FragmentParseTest.theFragmentIsWrittenWithTheFewestEncodingsInUpperCase`).
+- **An array index's value is at most 2^53 - 1**, the greatest integer every port holds exactly; past it, and for a
+  token that is no index, it is -1 (`ArrayIndexTest.theValueIsFromZeroToTwoToTheFiftyThreeLessOne`).
+- **A writer into a `byte[]` refuses an array too short before writing anything**
+  (`ValueTest.aWriterRefusesAnArrayTooShortBeforeWritingAnything`).
+- **Octets are counted in a `long`**: a pointer's tokens may share one `String`, so a small pointer's text may be past
+  an int. There `textOctets()`, `fragmentOctets()` and `fragment()` throw `ArithmeticException`, and a writer refuses
+  before writing anything (`ValueTest.aTextPastAnIntIsNeverMiscountedNorBegun`,
+  `ValueTest.aFragmentPastAnIntIsNeverMiscountedNorBegun`).
+- **A long text is made in a builder of its own length**, so that a text that fits a `String` is given
+  (`ValueTest.aLongTextIsMadeInABuilderOfItsOwnLength`, which holds the size; no test makes such a text).
+- **A refused text is quoted by the rule every ltr8 library shares** (`Quoting`): its first 40 code points, every
+  control, format, separator and surrogate escaped (`RefusedTextQuotingTest`).
+- **The public surface is the one the hub's `docs/surface.md` names**, and nothing else is public
+  (`PublicSurfaceTest`). A member added or renamed is a change at the hub first.
+- **A parse allocates what the README states**, measured in the interpreter: zero asserted where it is zero, and
+  elsewhere a ceiling about a quarter above the figure (`JsonPointerParseAllocationTest`, run by `parseAllocation`).
+  The value it is measured against makes each token as the parse does, through the JDK's own decoder where the parse
+  uses it, whose allocation differs between JDK versions.
+- **Every case of the hub's suite, at the commit `SUITE_PIN` names, holds through every entry point**, none skipped,
+  and the port declares it lacks no capability, as the hub's `docs/differences.md` says (`HubVectorsTest`).
