@@ -157,13 +157,13 @@ The text is read by index and never copied short of a token or a refusal, so a w
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `JsonPointer.parse`, a `String`, a range, a `StringBuilder` | `JsonPointer` (144) | 0 | 3,056 | |
+| `JsonPointer.parse`, a `String`, a range, a `StringBuilder` | `JsonPointer` (144) | 0 | 3,064 | |
 | `JsonPointer.tryParse` | `Optional<JsonPointer>` | 16: the `Optional` | | 0 |
 | `JsonPointer.isValid` | `boolean` | 0 | | 0 |
-| `JsonPointer.parse(byte[], from, to)` | `JsonPointer` (144) | 0 | 3,072 | |
+| `JsonPointer.parse(byte[], from, to)` | `JsonPointer` (144) | 0 | 3,080 | |
 | `tryParse(byte[], from, to)` | `Optional<JsonPointer>` | 16 | | 0 |
 | `isValid(byte[], from, to)` | `boolean` | 0 | | 0 |
-| `JsonPointer.parseFragment`, a `String`, a range of octets | `JsonPointer` (144) | 0 | 3,072, for `/foo/%2` | |
+| `JsonPointer.parseFragment`, a `String`, a range of octets | `JsonPointer` (144) | 0 | 3,080, for `/foo/%2` | |
 | `JsonPointer.tryParseFragment` | `Optional<JsonPointer>` | 16 | | 0 |
 | `JsonPointer.isValidFragment`, a `String`, octets | `boolean` | 0 | | 0 |
 
@@ -178,7 +178,7 @@ returns the value it is given and the refusal a value it holds, and both capture
 |---|---|---|
 | `parse(text, start, value, refusal)`, `parseFragment`'s, a bound reader's `read` | 0 | 0 |
 | the same over octets | 16, the view the tokens are handed in | 16, the view the refusal is handed |
-| `JsonPointerRefusal.throwing()` | | 3,056 |
+| `JsonPointerRefusal.throwing()` | | 3,064 |
 
 What is written into the caller's buffer allocates nothing: `writeText` and `writeFragment` into a `byte[]`, and
 `writeText` into a `StringBuilder` with room for the text; nor do `textOctets`, `fragmentOctets`, `size`, `token`,
@@ -191,7 +191,7 @@ on every run; compiled code only allocates less, because C2's escape analysis re
 On JDK 26 and later the JDK's decoder, through which a token read from octets or from a fragment's percent-encoding
 is made, allocates a `String` of its own and drops it, 24 bytes a token; the figures count it as the value's.
 
-`JsonPointerParseAllocationTest` holds every figure, asserting zero where it is zero and otherwise a ceiling a
+`JsonPointerParseAllocationTest` holds every figure, asserting zero where it is zero and otherwise a ceiling about a
 quarter above it. `./gradlew parseAllocation` runs it, and `test` runs it.
 
 ## Speed
