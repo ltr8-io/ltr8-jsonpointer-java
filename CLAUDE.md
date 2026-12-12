@@ -178,8 +178,8 @@ Each is easy to break silently; the test that holds it is named.
   `FragmentParseTest.theFragmentIsWrittenWithTheFewestEncodingsInUpperCase`).
 - **An array index's value is at most 2^53 - 1**, the greatest integer every port holds exactly; past it, and for a
   token that is no index, it is -1 (`ArrayIndexTest.theValueIsFromZeroToTwoToTheFiftyThreeLessOne`).
-- **A writer into a `byte[]` refuses an array too short before writing anything**
-  (`ValueTest.aWriterRefusesAnArrayTooShortBeforeWritingAnything`).
+- **A writer into a `byte[]` refuses an array with less room than its count, `textOctets()` or `fragmentOctets()`,
+  before writing anything** (`ValueTest.aWriterRefusesAnArrayTooShortBeforeWritingAnything`).
 - **A refused text is quoted by the rule every ltr8 library shares** (`Quoting`): its first 40 code points, every
   control, format, separator and surrogate escaped (`RefusedTextQuotingTest`).
 - **The public surface is the one the hub's `docs/surface.md` names**, and nothing else is public

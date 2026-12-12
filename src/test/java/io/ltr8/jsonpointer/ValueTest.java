@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 
 /** The value: its tokens, equality, parent and child, and its two forms written. */
@@ -117,12 +118,30 @@ class ValueTest {
 
     @Test
     void aWriterRefusesAnArrayTooShortBeforeWritingAnything() {
-        JsonPointer pointer = JsonPointer.of("abc");
-        byte[] out = new byte[4];
-        assertThrows(IndexOutOfBoundsException.class, () -> pointer.writeText(out, 1));
-        assertThrows(IndexOutOfBoundsException.class, () -> pointer.writeFragment(out, 1));
-        assertArrayEquals(new byte[4], out);
-        assertEquals(4, pointer.writeText(out, 0));
+        // A writer counts its octets only where the array might be short of the most the tokens' lengths allow. The euro
+        // sign is written in the most octets a UTF-16 unit can be, and empty tokens in their separators alone, so a
+        // most that is too low for either would let a writer begin in an array it cannot finish in.
+        for (JsonPointer pointer : List.of(JsonPointer.of("a"), JsonPointer.of("abc"), JsonPointer.of("~"),
+                JsonPointer.of("%"), JsonPointer.of("é"), JsonPointer.of("€"), JsonPointer.of("😀"),
+                JsonPointer.of("", "", ""), JsonPointer.of("€", "", "a~", "😀%"))) {
+            assertRefusesEveryShorterArray(pointer, pointer::writeText, pointer.textOctets());
+            assertRefusesEveryShorterArray(pointer, pointer::writeFragment, pointer.fragmentOctets());
+        }
+    }
+
+    private static void assertRefusesEveryShorterArray(JsonPointer pointer, BiFunction<byte[], Integer, Integer> writer,
+            int octets) {
+        for (int offset = 0; offset < 3; offset++) {
+            for (int room = 0; room < octets; room++) {
+                byte[] out = new byte[offset + room];
+                int at = offset;
+                assertThrows(IndexOutOfBoundsException.class, () -> writer.apply(out, at),
+                        () -> pointer + " into " + out.length + " octets from " + at);
+                assertArrayEquals(new byte[out.length], out,
+                        () -> pointer + " into " + out.length + " octets from " + at);
+            }
+            assertEquals(offset + octets, writer.apply(new byte[offset + octets], offset));
+        }
     }
 
     @Test
