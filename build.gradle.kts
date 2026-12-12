@@ -40,27 +40,9 @@ tasks.withType<Javadoc> {
 
 tasks.withType<Test> {
     useJUnitPlatform()
-    // HubVectorsTest reads the hub's suite where these name it, else from the sibling checkout ../ltr8-jsonpointer.
-    // Each is passed through, so that the daemon sees it change, and is an input, as is the suite found: a run that
-    // skipped for want of the hub is otherwise up to date when the hub is then required, and reads green again.
-    listOf("LTR8_REQUIRE_HUB_VECTORS", "LTR8_HUBS", "LTR8_HUB_JSONPOINTER").forEach { v ->
-        System.getenv(v)?.let {
-            environment(v, it)
-            inputs.property("env.$v", it)
-        }
-    }
-    listOf("ltr8.hub.jsonpointer", "ltr8.hubs", "ltr8.require.hub.vectors").forEach { p ->
-        System.getProperty(p)?.let {
-            systemProperty(p, it)
-            inputs.property("property.$p", it)
-        }
-    }
-    val cases = listOfNotNull(
-        (System.getProperty("ltr8.hub.jsonpointer") ?: System.getenv("LTR8_HUB_JSONPOINTER"))?.let { file(it) },
-        (System.getProperty("ltr8.hubs") ?: System.getenv("LTR8_HUBS"))?.let { file(it).resolve("ltr8-jsonpointer") },
-        file("../ltr8-jsonpointer")
-    ).map { it.resolve("conformance/cases") }.firstOrNull { it.isDirectory }
-    cases?.let { inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("hubVectors") }
+    // The conformance reader reads these as it runs, so a run is stale once the pin or the suite fetched has moved.
+    inputs.file("SUITE_PIN").withPropertyName("suitePin").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(fileTree(".suite")).withPropertyName("suite").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // What a parse allocates is measured in the interpreter, which allocates exactly what the bytecode does. Compiled code

@@ -42,6 +42,7 @@ holds the functions over it as its static members.
 ## Build
 
 ```
+scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
 ./gradlew test --tests "io.ltr8.jsonpointer.<a test class>"
 ./gradlew parseAllocation        # what each parse allocates, in the interpreter; `test` runs it
@@ -57,13 +58,15 @@ JDKs on the development machine are installed with SDKMAN, one directory a versi
 
 The module is `io.ltr8.jsonpointer`, and exports the one package of that name and requires nothing.
 
-`HubVectorsTest` reads the hub's conformance suite, `conformance/cases/`, through the test package `io.ltr8.vectors`,
-the reader of the case format every ltr8 hub's suite shares (version 2). It finds the hub where `LTR8_HUB_JSONPOINTER`
-(or `-Dltr8.hub.jsonpointer`) names it, else under `LTR8_HUBS`, else at the sibling `../ltr8-jsonpointer`. Where none
-holds the suite the test aborts, which reads green, unless `LTR8_REQUIRE_HUB_VECTORS` is set: CI sets it, and checks
-the hub out at the commit `.github/workflows/ci.yml` pins. A run against the hub reports its totals in the test's
-output (`build/test-results/test/TEST-io.ltr8.jsonpointer.HubVectorsTest.xml`): every case run and passed, none
-skipped. Moving the pin is a change of its own, made when the hub's suite moves.
+The tests include the project's conformance suite, which `HubVectorsTest` reads from `.suite/cases/` through
+`HubSuite`: the hub's `conformance/cases/` at the commit `SUITE_PIN` names, whose `README.md` is the contract the
+reader is written to. `scripts/fetch-suite.sh` fetches it, from the sibling `../ltr8-jsonpointer` when that holds the
+commit and otherwise from GitHub, replaces a `.suite/` at another commit and leaves one at the pin alone. CI runs it
+before the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the reader fails and says to run the
+script; it never skips. `.suite/` is ignored by git and is in no jar. The reader is the test package `io.ltr8.vectors`,
+which reads version 2 of the case format every ltr8 hub's suite shares. A run reports its totals in the test's output
+(`build/test-results/test/TEST-io.ltr8.jsonpointer.HubVectorsTest.xml`): every case run and passed, none skipped.
+Moving the pin is a change of its own, and the report gives the count of cases run.
 
 ## A change
 
@@ -185,5 +188,5 @@ Each is easy to break silently; the test that holds it is named.
   (`JsonPointerParseAllocationTest`, run by `parseAllocation`). The value it is measured against makes each token as
   the parse does, through the JDK's own decoder where the parse uses it, whose allocation differs between JDK
   versions.
-- **Every case of the hub's suite holds through every entry point**, and the port declares it lacks no capability, as
-  the hub's `docs/differences.md` says (`HubVectorsTest`).
+- **Every case of the hub's suite, at the commit `SUITE_PIN` names, holds through every entry point**, none skipped,
+  and the port declares it lacks no capability, as the hub's `docs/differences.md` says (`HubVectorsTest`).

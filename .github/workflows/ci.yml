@@ -31,23 +31,14 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      # HubVectorsTest reads the hub's conformance suite, and a runner has no sibling checkout of the hub: it takes the
-      # commit pinned here, which moves only by a change of its own.
-      - name: Check out the hub's conformance suite
-        uses: actions/checkout@v7
-        with:
-          repository: ltr8-io/ltr8-jsonpointer
-          ref: 8b405e296c18b54246307014db9fd344c4cecba0
-          path: .hub/ltr8-jsonpointer
-          persist-credentials: false
+      # The tests read the suite from .suite/ and fail without it. A runner has no clone of the hub beside this one,
+      # so the script takes the pinned commit from GitHub.
+      - name: Fetch the conformance suite
+        run: scripts/fetch-suite.sh
 
       # Compiles for 21 whichever JDK runs it, generates the Javadoc under doclint, and runs the tests on this JDK.
-      # Without the suite HubVectorsTest would abort, which reads green; required, a missing suite fails the build.
       - name: Build and test
         run: ./gradlew build
-        env:
-          LTR8_HUB_JSONPOINTER: ${{ github.workspace }}/.hub/ltr8-jsonpointer
-          LTR8_REQUIRE_HUB_VECTORS: "true"
 
       # Nothing else exercises the publication: a POM wired wrong is otherwise invisible until something depends on it.
       - name: Publish to the local Maven repository
