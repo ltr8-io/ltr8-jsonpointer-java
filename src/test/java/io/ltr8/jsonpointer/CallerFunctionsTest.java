@@ -100,6 +100,24 @@ class CallerFunctionsTest {
     }
 
     @Test
+    void theRefusalReceivesOctetsAsTheCharactersOfTheirValues() {
+        byte[] octets = {'/', (byte) 0xC3, 'a', (byte) 0xFF, (byte) 0x80};
+        String characters = "/\u00C3a\u00FF\u0080";
+        JsonPointerValue<String> same = (value, token, from, to) -> value;
+        JsonPointerRefusal<String> read = (refused, from, to, reason, index) -> {
+            StringBuilder each = new StringBuilder();
+            for (int i = 0; i < refused.length(); i++) {
+                each.append(refused.charAt(i));
+            }
+            assertEquals(characters, refused.toString());
+            assertEquals("\u00C3a", refused.subSequence(1, 3).toString());
+            return each.toString();
+        };
+        assertEquals(characters, JsonPointer.parse(octets, 0, octets.length, "", same, read));
+        assertEquals(characters, JsonPointer.parseFragment(octets, 0, octets.length, "", same, read));
+    }
+
+    @Test
     void throwingThrowsWhatParseThrows() {
         JsonPointerSyntaxException refused = assertThrows(JsonPointerSyntaxException.class,
                 () -> JsonPointer.parse("/~", "", (value, token, from, to) -> value, JsonPointerRefusal.throwing()));

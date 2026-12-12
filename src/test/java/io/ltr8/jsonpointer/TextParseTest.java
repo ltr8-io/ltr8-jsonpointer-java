@@ -106,7 +106,11 @@ class TextParseTest {
     @Test
     void aRangeIsReadInPlaceAndItsIndicesAreIntoTheBuffer() {
         String buffer = "ref=/a~1b/c;";
-        assertEquals(List.of("a/b", "c"), JsonPointer.parse(buffer, 4, 11).tokens());
+        JsonPointer ranged = JsonPointer.parse(buffer, 4, 11);
+        assertEquals(List.of("a/b", "c"), ranged.tokens());
+        assertEquals("/a~1b/c", ranged.text());
+        assertEquals("/a", JsonPointer.parse("/a/b", 0, 2).text());
+        assertEquals("/b", JsonPointer.parse("/a/b", 2, 4).text());
         assertSame(JsonPointer.EMPTY, JsonPointer.parse(buffer, 4, 4));
         JsonPointerSyntaxException refused = assertThrows(JsonPointerSyntaxException.class,
                 () -> JsonPointer.parse("xx/a~2", 2, 6));
@@ -134,8 +138,9 @@ class TextParseTest {
     @Test
     void octetsAreReadAsUtf8InPlace() {
         byte[] text = "ref=/é/€~0/😀;".getBytes(StandardCharsets.UTF_8);
-        assertEquals(List.of("é", "€~", "😀"),
-                JsonPointer.parse(text, 4, text.length - 1).tokens());
+        JsonPointer pointer = JsonPointer.parse(text, 4, text.length - 1);
+        assertEquals(List.of("é", "€~", "😀"), pointer.tokens());
+        assertEquals("/é/€~0/😀", pointer.text());
         assertTrue(JsonPointer.isValid(text, 4, text.length - 1));
         assertEquals(Optional.empty(), JsonPointer.tryParse(text, 0, text.length));
     }
