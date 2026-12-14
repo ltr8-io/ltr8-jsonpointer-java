@@ -33,5 +33,9 @@
  * URI: the text a URI parser hands back as the fragment. A character that production does not admit is refused, the
  * {@code #} among them, and its percent-encoded octets must be UTF-8. §5's JSON string representation is a JSON
  * string's own escaping and is the JSON parser's, not this package's.
+ *
+ * <p><b>A text has a limit on its length</b>, which RFC 6901 does not give one: 1,024 UTF-8 bytes for a pointer and 8,192
+ * for a fragment, unless a {@link io.ltr8.jsonpointer.JsonPointerParser} is made with another, of eight times those at
+ * most. A pointer made from its tokens has none, nor does writing one.
  */
 package io.ltr8.jsonpointer;

@@ -40,6 +40,9 @@ class ValueTest {
         assertEquals(pointer.hashCode(), JsonPointer.parse("/a~1b/~0/").hashCode());
         assertNotEquals(JsonPointer.of("a"), JsonPointer.of("a", ""));
         assertNotEquals(JsonPointer.EMPTY, JsonPointer.of(""));
+        assertNotEquals(JsonPointer.of("a"), JsonPointer.of("b"));
+        assertNotEquals(JsonPointer.of("a", "b"), JsonPointer.of("b", "a"));
+        assertNotEquals(JsonPointer.parse("/a/b"), JsonPointer.parse("/a~1b"));
     }
 
     @Test
@@ -162,6 +165,15 @@ class ValueTest {
         byte[] out = new byte[8_389_080];
         assertThrows(ArithmeticException.class, pointer::fragmentOctets);
         assertThrows(ArithmeticException.class, pointer::fragment);
+        assertThrows(IndexOutOfBoundsException.class, () -> pointer.writeFragment(out, 0));
+        assertArrayEquals(new byte[out.length], out);
+    }
+
+    @Test
+    void aTokenWhoseFragmentIsPastAnIntIsNeverBegun() {
+        // 9 octets a character of a token this long is 2,147,483,655, which an int holds as less than none.
+        JsonPointer pointer = JsonPointer.of("a".repeat(238_609_295));
+        byte[] out = new byte[64];
         assertThrows(IndexOutOfBoundsException.class, () -> pointer.writeFragment(out, 0));
         assertArrayEquals(new byte[out.length], out);
     }

@@ -99,6 +99,9 @@ class FragmentParseTest {
         assertRefused("/%2", PERCENT, 1);
         assertRefused("/%G0", PERCENT, 1);
         assertRefused("/%0G", PERCENT, 1);
+        for (String beside : List.of("/%@0", "/%`0", "/%:0", "/%/0", "/%g0", "/%0@", "/%0`", "/%0:", "/%0/", "/%0g")) {
+            assertRefused(beside, PERCENT, 1);
+        }
         assertRefused("/a%%41", PERCENT, 2);
     }
 
@@ -108,6 +111,8 @@ class FragmentParseTest {
         assertRefused("/a%C3", ENCODING, 2);
         assertRefused("/%C3a", ENCODING, 1);
         assertRefused("/%E2%82%2F", ENCODING, 1);
+        assertRefused("/%C3%C3", ENCODING, 1);
+        assertRefused("/%E2%82%C3", ENCODING, 1);
         assertRefused("/%ED%A0%80", ENCODING, 1);
         assertRefused("/%C0%AF", ENCODING, 1);
         assertRefused("/%F4%90%80%80", ENCODING, 1);

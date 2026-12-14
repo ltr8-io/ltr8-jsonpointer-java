@@ -29,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 /** The pointer's text, §3: what it reads to, and what it refuses with which reason and index. */
 class TextParseTest {
@@ -121,6 +122,19 @@ class TextParseTest {
     }
 
     @Test
+    void anEscapeTheRangeEndsWithinIsNotCompletedByTheBuffer() {
+        byte[] octets = "/a~0".getBytes(StandardCharsets.US_ASCII);
+        for (JsonPointerSyntaxException refused : List.of(
+                assertThrows(JsonPointerSyntaxException.class, () -> JsonPointer.parse("/a~0", 0, 3)),
+                assertThrows(JsonPointerSyntaxException.class, () -> JsonPointer.parse(octets, 0, 3)),
+                assertThrows(JsonPointerSyntaxException.class, () -> JsonPointer.parseFragment("/a~0", 0, 3)),
+                assertThrows(JsonPointerSyntaxException.class, () -> JsonPointer.parseFragment(octets, 0, 3)))) {
+            assertEquals(ESCAPE, refused.reason());
+            assertEquals(2, refused.index());
+        }
+    }
+
+    @Test
     void anyCharSequenceIsRead() {
         assertEquals(JsonPointer.of("a/b", "c"), JsonPointer.parse(new StringBuilder("/a~1b/c")));
         assertEquals(JsonPointer.of("x"), JsonPointer.parse(java.nio.CharBuffer.wrap("/x")));
@@ -157,6 +171,8 @@ class TextParseTest {
         assertOctetsRefused(new byte[] {'/', (byte) 0xF5, (byte) 0x80, (byte) 0x80, (byte) 0x80}, ENCODING, 1);
         assertOctetsRefused(new byte[] {'/', (byte) 0xE2, (byte) 0x82}, ENCODING, 1);
         assertOctetsRefused(new byte[] {'/', (byte) 0xE2, 'a', 'b'}, ENCODING, 1);
+        assertOctetsRefused(new byte[] {'/', (byte) 0xC3, (byte) 0xC3}, ENCODING, 1);
+        assertOctetsRefused(new byte[] {'/', (byte) 0xE2, (byte) 0x82, (byte) 0xC3}, ENCODING, 1);
         assertOctetsRefused(new byte[] {'a', (byte) 0xFF}, ENCODING, 1);
         assertOctetsRefused(new byte[] {'/', '~', '2'}, ESCAPE, 1);
         assertOctetsRefused(new byte[] {(byte) 0xC3, (byte) 0xA9}, START, 0);
@@ -173,6 +189,25 @@ class TextParseTest {
         JsonPointerSyntaxException refused = assertThrows(JsonPointerSyntaxException.class,
                 () -> JsonPointer.parse("/a~\n"));
         assertEquals("expected '0' or '1' after '~' at index 2 in \"/a~\\u000A\"", refused.getMessage());
+    }
+
+    @Test
+    void eachReasonsMessageSaysWhatWasExpectedAndQuotesTheRangeAlone() {
+        assertEquals("expected '/' at index 2 in \"a/b\"", message(() -> JsonPointer.parse("xxa/b/c", 2, 5)));
+        assertEquals("expected '0' or '1' after '~' at index 4 in \"/a~2\"",
+                message(() -> JsonPointer.parse("xx/a~2/c", 2, 6)));
+        assertEquals("expected a Unicode character at index 3 in \"/\\uD800\"",
+                message(() -> JsonPointer.parse("xx/\uD800\uDC00", 2, 4)));
+        assertEquals("expected two hexadecimal digits after '%' at index 4 in \"/a%4\"",
+                message(() -> JsonPointer.parseFragment("xx/a%41/c", 2, 6)));
+        assertEquals("expected a character of a URI fragment at index 2 in \"#/a\"",
+                message(() -> JsonPointer.parseFragment("xx#/a/c", 2, 5)));
+        byte[] octets = "xxa/b/c".getBytes(StandardCharsets.US_ASCII);
+        assertEquals("expected '/' at index 2 in \"a/b\"", message(() -> JsonPointer.parse(octets, 2, 5)));
+    }
+
+    private static String message(Executable parse) {
+        return assertThrows(JsonPointerSyntaxException.class, parse).getMessage();
     }
 
     private static void assertRefused(String text, Reason reason, int index) {
