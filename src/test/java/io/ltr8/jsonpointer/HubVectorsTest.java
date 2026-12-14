@@ -4,6 +4,7 @@ import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
 import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
+import io.ltr8.vectors.HubSuite.Counts;
 import io.ltr8.vectors.HubSuite.Format;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -33,7 +34,7 @@ class HubVectorsTest {
             "pointer", new Format(LENGTHS, POINTER, LENGTHS, Set.of("max_length")),
             "fragment", new Format(LENGTHS, Map.of("CHARACTER", true, "PERCENT", true, "START", true, "ESCAPE", true,
                     "ENCODING", true), LENGTHS, Set.of("max_length")),
-            "array-index", new Format(Set.of(), Map.of(), Set.of()));
+            "array-index", new Format(Set.of(), Map.of(), Set.of()).writingNothing());
 
     // About a range: before it a supplementary character, so that a refusal's index is seen to count from the start of
     // the caller's buffer in its own unit; after it what would complete a surrogate pair, a UTF-8 sequence or a
@@ -293,9 +294,12 @@ class HubVectorsTest {
         return builder.build();
     }
 
+    /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and none skipped. It changes with the pin. */
+    private static final Counts COUNTS = new Counts(3168, Map.of());
+
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
-        return HubSuite.tests("ltr8-jsonpointer", FORMATS, Set.of(), HubVectorsTest::judge);
+        return HubSuite.tests("ltr8-jsonpointer", FORMATS, Set.of(), COUNTS, HubVectorsTest::judge);
     }
 
     private static List<String> judge(Case c) {
