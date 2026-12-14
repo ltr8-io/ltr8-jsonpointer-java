@@ -42,7 +42,7 @@ final class PointerScanner {
         long high = 0;
         String admitted = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&'()*+,;=:@/?";
         for (int i = 0; i < admitted.length(); i++) {
-            char c = admitted.charAt(i);
+            char c = charAt(admitted, i);
             if (c < 64) {
                 low |= 1L << c;
             } else {
@@ -54,6 +54,14 @@ final class PointerScanner {
     }
 
     private PointerScanner() {
+    }
+
+    /**
+     * The character at {@code i}, as every read of one asks for it. A {@code String} is asked as one, so that its reads
+     * stay direct in a program that passes other sequences too, where {@code text.charAt} is an interface call.
+     */
+    static char charAt(CharSequence text, int i) {
+        return text instanceof String string ? string.charAt(i) : text.charAt(i);
     }
 
     static long refusal(Reason reason, int index) {
@@ -81,10 +89,10 @@ final class PointerScanner {
         if (from == to) {
             return 0;
         }
-        long syntax = text.charAt(from) == '/' ? 0 : refusal(Reason.START, from);
+        long syntax = charAt(text, from) == '/' ? 0 : refusal(Reason.START, from);
         int count = 0;
         for (int i = from; i < to; i++) {
-            char c = text.charAt(i);
+            char c = charAt(text, i);
             if (c == '/') {
                 count++;
             } else if (c == '~') {
@@ -92,7 +100,7 @@ final class PointerScanner {
                     syntax = refusal(Reason.ESCAPE, i);
                 }
             } else if (Character.isSurrogate(c)) {
-                if (Character.isHighSurrogate(c) && i + 1 < to && Character.isLowSurrogate(text.charAt(i + 1))) {
+                if (Character.isHighSurrogate(c) && i + 1 < to && Character.isLowSurrogate(charAt(text, i + 1))) {
                     i++;
                 } else {
                     return refusal(Reason.ENCODING, i);
@@ -106,7 +114,7 @@ final class PointerScanner {
         if (i + 1 == to) {
             return false;
         }
-        char next = text.charAt(i + 1);
+        char next = charAt(text, i + 1);
         return next == '0' || next == '1';
     }
 
@@ -189,7 +197,7 @@ final class PointerScanner {
 
     /** The character or octet at {@code i} of {@code text}, a {@link CharSequence} or a {@code byte[]}. */
     static int unit(Object text, int i) {
-        return text instanceof byte[] octets ? octets[i] & 0xFF : ((CharSequence) text).charAt(i);
+        return text instanceof byte[] octets ? octets[i] & 0xFF : charAt((CharSequence) text, i);
     }
 
     static int hex(int c) {
@@ -311,7 +319,7 @@ final class PointerScanner {
     static long nextText(CharSequence text, int at, int to) {
         long decode = 0;
         for (; at < to; at++) {
-            char c = text.charAt(at);
+            char c = charAt(text, at);
             if (c == '/') {
                 break;
             }
@@ -391,9 +399,9 @@ final class PointerScanner {
     private static String unescape(CharSequence text, int from, int to) {
         StringBuilder token = new StringBuilder(to - from);
         for (int i = from; i < to; i++) {
-            char c = text.charAt(i);
+            char c = charAt(text, i);
             if (c == '~') {
-                token.append(text.charAt(++i) == '0' ? '~' : '/');
+                token.append(charAt(text, ++i) == '0' ? '~' : '/');
             } else {
                 token.append(c);
             }

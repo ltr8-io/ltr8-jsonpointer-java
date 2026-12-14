@@ -104,8 +104,9 @@ public final class JsonPointer {
     private static String checkToken(String token) {
         Objects.requireNonNull(token, "token");
         for (int i = 0; i < token.length(); i++) {
-            char c = token.charAt(i);
-            if (Character.isHighSurrogate(c) && i + 1 < token.length() && Character.isLowSurrogate(token.charAt(i + 1))) {
+            char c = PointerScanner.charAt(token, i);
+            if (Character.isHighSurrogate(c) && i + 1 < token.length()
+                    && Character.isLowSurrogate(PointerScanner.charAt(token, i + 1))) {
                 i++;
             } else if (Character.isSurrogate(c)) {
                 throw new IllegalArgumentException("a token holds a lone surrogate at index " + i);
@@ -407,7 +408,7 @@ public final class JsonPointer {
         if (from == to) {
             return false;
         }
-        char first = token.charAt(from);
+        char first = PointerScanner.charAt(token, from);
         if (first == '0') {
             return to - from == 1;
         }
@@ -415,7 +416,7 @@ public final class JsonPointer {
             return false;
         }
         for (int i = from + 1; i < to; i++) {
-            char c = token.charAt(i);
+            char c = PointerScanner.charAt(token, i);
             if (c < '0' || c > '9') {
                 return false;
             }
@@ -442,7 +443,7 @@ public final class JsonPointer {
         }
         long index = 0;
         for (int i = from; i < to; i++) {
-            index = index * 10 + (token.charAt(i) - '0');
+            index = index * 10 + (PointerScanner.charAt(token, i) - '0');
         }
         return index > MAX_ARRAY_INDEX ? -1 : index;
     }
@@ -462,7 +463,7 @@ public final class JsonPointer {
      */
     public static boolean isAfterLast(CharSequence token, int from, int to) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(token, "token").length());
-        return to - from == 1 && token.charAt(from) == '-';
+        return to - from == 1 && PointerScanner.charAt(token, from) == '-';
     }
 
     // ---- The value ----
@@ -541,7 +542,7 @@ public final class JsonPointer {
         }
         for (String token : tokens) {
             for (int i = 0; i < token.length(); i++) {
-                char c = token.charAt(i);
+                char c = PointerScanner.charAt(token, i);
                 if (c == '~' || c == '/') {
                     length++;
                 }
@@ -571,7 +572,7 @@ public final class JsonPointer {
             destination.append('/');
             int run = 0;
             for (int i = 0; i < token.length(); i++) {
-                char c = token.charAt(i);
+                char c = PointerScanner.charAt(token, i);
                 if (c == '~' || c == '/') {
                     destination.append(token, run, i).append('~').append(c == '~' ? '0' : '1');
                     run = i + 1;
@@ -596,7 +597,7 @@ public final class JsonPointer {
         for (String token : tokens) {
             octets++;
             for (int i = 0; i < token.length(); i++) {
-                char c = token.charAt(i);
+                char c = PointerScanner.charAt(token, i);
                 if (c < 0x80) {
                     octets += c == '~' || c == '/' ? 2 : 1;
                 } else if (c < 0x800) {
@@ -629,7 +630,7 @@ public final class JsonPointer {
         for (String token : tokens) {
             destination[at++] = '/';
             for (int i = 0; i < token.length(); i++) {
-                char c = token.charAt(i);
+                char c = PointerScanner.charAt(token, i);
                 if (c < 0x80) {
                     if (c == '~' || c == '/') {
                         destination[at++] = '~';
@@ -640,7 +641,7 @@ public final class JsonPointer {
                 } else {
                     int codePoint = c;
                     if (Character.isHighSurrogate(c)) {
-                        codePoint = Character.toCodePoint(c, token.charAt(++i));
+                        codePoint = Character.toCodePoint(c, PointerScanner.charAt(token, ++i));
                     }
                     at = writeUtf8(codePoint, destination, at);
                 }
@@ -694,7 +695,7 @@ public final class JsonPointer {
         for (String token : tokens) {
             octets++;
             for (int i = 0; i < token.length(); i++) {
-                char c = token.charAt(i);
+                char c = PointerScanner.charAt(token, i);
                 if (c < 0x80) {
                     octets += c == '~' || c == '/' ? 2 : PointerScanner.admitted(c) ? 1 : 3;
                 } else if (c < 0x800) {
@@ -731,7 +732,7 @@ public final class JsonPointer {
         for (String token : tokens) {
             destination[at++] = '/';
             for (int i = 0; i < token.length(); i++) {
-                char c = token.charAt(i);
+                char c = PointerScanner.charAt(token, i);
                 if (c < 0x80) {
                     if (c == '~' || c == '/') {
                         destination[at++] = '~';
@@ -744,7 +745,7 @@ public final class JsonPointer {
                 } else {
                     int codePoint = c;
                     if (Character.isHighSurrogate(c)) {
-                        codePoint = Character.toCodePoint(c, token.charAt(++i));
+                        codePoint = Character.toCodePoint(c, PointerScanner.charAt(token, ++i));
                     }
                     at = writePercentUtf8(codePoint, destination, at);
                 }

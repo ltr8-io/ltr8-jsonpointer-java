@@ -195,6 +195,9 @@ Each is easy to break silently; the test that holds it is named.
   `ValueTest.aFragmentPastAnIntIsNeverMiscountedNorBegun`).
 - **A long text is made in a builder of its own length**, so that a text that fits a `String` is given
   (`ValueTest.aLongTextIsMadeInABuilderOfItsOwnLength`, which holds the size; no test makes such a text).
+- **A character of a text is read by `PointerScanner.charAt`**, never by the sequence's own method, which is an interface
+  call in a program that passes sequences of several types, and several times as slow for a `String`
+  (`CharacterReadTest`, over the sources).
 - **A refused text is quoted by the rule every ltr8 library shares** (`Quoting`): its first 40 code points, every
   control, format, separator and surrogate escaped (`RefusedTextQuotingTest`).
 - **The public surface is the one the hub's `docs/surface.md` names**, and nothing else is public
