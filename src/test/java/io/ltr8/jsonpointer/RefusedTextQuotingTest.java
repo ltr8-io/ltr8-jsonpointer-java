@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -35,7 +36,7 @@ class RefusedTextQuotingTest {
     private static final String QUOTED = "\"\\u0007\\u0085\\u200B\\u{E0001}\\u2028\\u2029\\uD800\u115F\u3164\uFFA0"
             + "\\uDC00\u00E9\"";
 
-    private static final String LONG = "\u0007" + "a".repeat(1 << 20);
+    private static final String LONG = "\u0007" + "a".repeat(500);
 
     @Test
     void aRefusedTextIsQuotedWithEachControlFormatSeparatorAndSurrogateEscaped() {
@@ -47,7 +48,10 @@ class RefusedTextQuotingTest {
 
     @Test
     void aLongRefusedTextIsQuotedToItsBound() {
-        for (String message : messages(LONG)) {
+        List<String> messages = new ArrayList<>(messages(LONG));
+        messages.add(assertThrows(JsonPointerConstraintException.class,
+                () -> JsonPointer.parse("\u0007" + "a".repeat(1 << 20))).getMessage());
+        for (String message : messages) {
             assertTrue(message.contains("\"\\u0007" + "a".repeat(Quoting.BOUND - 1) + "...\""), message);
             assertTrue(message.length() < 400, message);
         }

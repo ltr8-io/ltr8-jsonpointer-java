@@ -1,0 +1,54 @@
+/*
+ * Copyright (c) 2026, Litterat Pty Ltd. All Rights Reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.ltr8.jsonpointer;
+
+/**
+ * Thrown by a parse of a text whose length is not one its parser takes, and by nothing else: the text is longer than
+ * the parser's {@code maxLength}, which every parse has, or shorter than its {@code minLength}. {@link #constraint()}
+ * says which, and is the same in every port of this library; the message is for reading, and may change.
+ *
+ * <p>The length is judged before anything else of the text, so a text refused for it may be no JSON Pointer. A text
+ * that is none, of a length the parser takes, is refused with a {@link JsonPointerSyntaxException}.
+ */
+public final class JsonPointerConstraintException extends IllegalArgumentException {
+
+    private static final long serialVersionUID = 1L;
+
+    /** The option that refused a text for its length, which is counted in UTF-8 bytes. */
+    public enum Constraint {
+
+        /** The text is shorter than the parser's {@code minLength}. */
+        MIN_LENGTH,
+
+        /** The text is longer than the parser's {@code maxLength}. */
+        MAX_LENGTH
+    }
+
+    private final Constraint constraint;
+
+    JsonPointerConstraintException(Constraint constraint, int limit, CharSequence text, int from, int to) {
+        super(Quoting.quote(text, from, to) + switch (constraint) {
+            case MIN_LENGTH -> " is shorter than minLength, ";
+            case MAX_LENGTH -> " is longer than maxLength, ";
+        } + limit + " UTF-8 bytes");
+        this.constraint = constraint;
+    }
+
+    /** The option that refused the text. */
+    public Constraint constraint() {
+        return constraint;
+    }
+}

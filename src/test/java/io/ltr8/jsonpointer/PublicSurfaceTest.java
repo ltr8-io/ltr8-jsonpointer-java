@@ -58,12 +58,13 @@ class PublicSurfaceTest {
             }
         }
         assertEquals(Set.of("JsonPointer", "JsonPointerSyntaxException", "JsonPointerSyntaxException$Reason",
-                "JsonPointerValue", "JsonPointerRefusal", "JsonPointerReader"), exported);
+                "JsonPointerConstraintException", "JsonPointerConstraintException$Constraint", "JsonPointerParser",
+                "JsonPointerParser$Builder", "JsonPointerValue", "JsonPointerRefusal", "JsonPointerReader"), exported);
     }
 
     @Test
     void thePointerHasExactlyTheSettledMembers() {
-        assertEquals(Set.of("field EMPTY", "of(String[])", "of(List)",
+        assertEquals(Set.of("field EMPTY", "of(String[])", "of(List)", "parser()", "fragmentParser()",
                 "parse(CharSequence)", "parse(CharSequence,int,int)", "tryParse(CharSequence)",
                 "tryParse(CharSequence,int,int)", "isValid(CharSequence)", "isValid(CharSequence,int,int)",
                 "parse(byte[],int,int)", "tryParse(byte[],int,int)", "isValid(byte[],int,int)",
@@ -89,10 +90,24 @@ class PublicSurfaceTest {
     }
 
     @Test
+    void aParserHasTheReadsOfItsFormAndItsBuilderTheTwoLengths() {
+        assertEquals(Set.of("parse(CharSequence)", "parse(CharSequence,int,int)", "parse(byte[],int,int)",
+                "tryParse(CharSequence)", "tryParse(CharSequence,int,int)", "tryParse(byte[],int,int)",
+                "isValid(CharSequence)", "isValid(CharSequence,int,int)", "isValid(byte[],int,int)",
+                "parse(CharSequence,Object,JsonPointerValue,JsonPointerRefusal)",
+                "parse(CharSequence,int,int,Object,JsonPointerValue,JsonPointerRefusal)",
+                "parse(byte[],int,int,Object,JsonPointerValue,JsonPointerRefusal)",
+                "reader(JsonPointerValue,JsonPointerRefusal)"), publicMembers(JsonPointerParser.class));
+        assertEquals(Set.of("maxLength(int)", "minLength(int)", "build()"),
+                publicMembers(JsonPointerParser.Builder.class));
+    }
+
+    @Test
     void theFunctionsAreAFoldOverTokensARefusalAndAReaderBindingThem() {
         assertEquals(Set.of("token(Object,CharSequence,int,int)"), publicMembers(JsonPointerValue.class));
         assertTrue(JsonPointerValue.class.isAnnotationPresent(FunctionalInterface.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "throwing()"),
+        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)",
+                "length(CharSequence,int,int,Constraint,int)", "throwing()"),
                 publicMembers(JsonPointerRefusal.class));
         assertTrue(JsonPointerRefusal.class.isAnnotationPresent(FunctionalInterface.class));
         assertEquals(Set.of("read(CharSequence,Object)", "read(CharSequence,int,int,Object)",
@@ -100,9 +115,14 @@ class PublicSurfaceTest {
     }
 
     @Test
-    void theExceptionHasExactlyTheSettledMembers() {
+    void theExceptionsHaveExactlyTheSettledMembers() {
         assertEquals(Set.of("reason()", "index()"), publicMembers(JsonPointerSyntaxException.class));
         assertEquals(IllegalArgumentException.class, JsonPointerSyntaxException.class.getSuperclass());
+        assertEquals(Set.of("constraint()"), publicMembers(JsonPointerConstraintException.class));
+        assertEquals(IllegalArgumentException.class, JsonPointerConstraintException.class.getSuperclass());
+        assertEquals(List.of(JsonPointerConstraintException.Constraint.MIN_LENGTH,
+                JsonPointerConstraintException.Constraint.MAX_LENGTH),
+                List.of(JsonPointerConstraintException.Constraint.values()));
     }
 
     @Test
@@ -112,9 +132,13 @@ class PublicSurfaceTest {
                 JsonPointerSyntaxException.Reason.ESCAPE), List.of(JsonPointerSyntaxException.Reason.values()));
     }
 
+    private static final List<Class<?>> CLASSES = List.of(JsonPointer.class, JsonPointerSyntaxException.class,
+            JsonPointerConstraintException.class, JsonPointerReader.class, JsonPointerParser.class,
+            JsonPointerParser.Builder.class);
+
     @Test
     void nothingButThePointerItselfCanBeMadeOutsideThePackage() {
-        for (Class<?> type : List.of(JsonPointer.class, JsonPointerSyntaxException.class, JsonPointerReader.class)) {
+        for (Class<?> type : CLASSES) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 assertFalse(Modifier.isPublic(constructor.getModifiers()) || Modifier.isProtected(
                         constructor.getModifiers()), constructor::toString);
@@ -124,7 +148,7 @@ class PublicSurfaceTest {
 
     @Test
     void thePublicClassesAreFinal() {
-        for (Class<?> type : List.of(JsonPointer.class, JsonPointerSyntaxException.class, JsonPointerReader.class)) {
+        for (Class<?> type : CLASSES) {
             assertTrue(Modifier.isFinal(type.getModifiers()), type::toString);
         }
     }

@@ -1,5 +1,6 @@
 package io.ltr8.jsonpointer;
 
+import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
 import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
@@ -8,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -18,18 +20,19 @@ import org.junit.jupiter.api.TestFactory;
 
 /**
  * The hub's conformance suite ({@code ltr8-jsonpointer/conformance/cases/}), every case judged through each entry point
- * of {@link JsonPointer}: the text and the fragment, whole and over a range, as a {@code String} and as a
- * {@code StringBuilder}, their octets over a range of a {@code byte[]}, the caller's functions per call and bound in a
- * reader, every writer over the value read and over the value made from its tokens, the questions the hub's README asks
- * of every accepted case, and the array-index functions.
+ * of a {@link JsonPointerParser} of the case's options and, where it sets none, of {@link JsonPointer}: the text and the
+ * fragment, whole and over a range, as a {@code String} and as a {@code StringBuilder}, their octets over a range of a
+ * {@code byte[]}, the caller's functions per call and bound in a reader, every writer over the value read and over the
+ * value made from its tokens, the questions the hub's README asks of every accepted case, and the array-index functions.
  */
 class HubVectorsTest {
 
+    private static final Set<String> LENGTHS = Set.of("min_length", "max_length");
     private static final Map<String, Boolean> POINTER = Map.of("START", true, "ESCAPE", true, "ENCODING", true);
     private static final Map<String, Format> FORMATS = Map.of(
-            "pointer", new Format(Set.of(), POINTER, Set.of()),
-            "fragment", new Format(Set.of(), Map.of("CHARACTER", true, "PERCENT", true, "START", true, "ESCAPE", true,
-                    "ENCODING", true), Set.of()),
+            "pointer", new Format(LENGTHS, POINTER, LENGTHS, Set.of("max_length")),
+            "fragment", new Format(LENGTHS, Map.of("CHARACTER", true, "PERCENT", true, "START", true, "ESCAPE", true,
+                    "ENCODING", true), LENGTHS, Set.of("max_length")),
             "array-index", new Format(Set.of(), Map.of(), Set.of()));
 
     // About a range: before it a supplementary character, so that a refusal's index is seen to count from the start of
@@ -43,8 +46,251 @@ class HubVectorsTest {
     private static final String AFTER_FRAGMENT = "1F#";
     private static final String AROUND_TOKEN = "9";
 
-    /** A refusal as the exception or a caller's function carries it. */
-    private record Syntax(Reason reason, int index) {
+    /** A refusal as the exception or a caller's function carries it: a reason and its index, or a constraint. */
+    private record Refused(Reason reason, int index, Constraint constraint) {
+    }
+
+    /** The reads of one form, a parser's or the ones {@link JsonPointer} names for it. */
+    private interface Reads {
+        JsonPointer parse(CharSequence text);
+        JsonPointer parse(CharSequence text, int from, int to);
+        JsonPointer parse(byte[] text, int from, int to);
+        Optional<JsonPointer> tryParse(CharSequence text);
+        Optional<JsonPointer> tryParse(CharSequence text, int from, int to);
+        Optional<JsonPointer> tryParse(byte[] text, int from, int to);
+        boolean isValid(CharSequence text);
+        boolean isValid(CharSequence text, int from, int to);
+        boolean isValid(byte[] text, int from, int to);
+        <T> T parse(CharSequence text, T start, JsonPointerValue<T> value, JsonPointerRefusal<T> refusal);
+        <T> T parse(CharSequence text, int from, int to, T start, JsonPointerValue<T> value,
+                JsonPointerRefusal<T> refusal);
+        <T> T parse(byte[] text, int from, int to, T start, JsonPointerValue<T> value, JsonPointerRefusal<T> refusal);
+        <T> JsonPointerReader<T> reader(JsonPointerValue<T> value, JsonPointerRefusal<T> refusal);
+    }
+
+    private record ParserReads(JsonPointerParser parser) implements Reads {
+
+        @Override
+        public JsonPointer parse(CharSequence text) {
+            return parser.parse(text);
+        }
+
+        @Override
+        public JsonPointer parse(CharSequence text, int from, int to) {
+            return parser.parse(text, from, to);
+        }
+
+        @Override
+        public JsonPointer parse(byte[] text, int from, int to) {
+            return parser.parse(text, from, to);
+        }
+
+        @Override
+        public Optional<JsonPointer> tryParse(CharSequence text) {
+            return parser.tryParse(text);
+        }
+
+        @Override
+        public Optional<JsonPointer> tryParse(CharSequence text, int from, int to) {
+            return parser.tryParse(text, from, to);
+        }
+
+        @Override
+        public Optional<JsonPointer> tryParse(byte[] text, int from, int to) {
+            return parser.tryParse(text, from, to);
+        }
+
+        @Override
+        public boolean isValid(CharSequence text) {
+            return parser.isValid(text);
+        }
+
+        @Override
+        public boolean isValid(CharSequence text, int from, int to) {
+            return parser.isValid(text, from, to);
+        }
+
+        @Override
+        public boolean isValid(byte[] text, int from, int to) {
+            return parser.isValid(text, from, to);
+        }
+
+        @Override
+        public <T> T parse(CharSequence text, T start, JsonPointerValue<T> value,
+                JsonPointerRefusal<T> refusal) {
+            return parser.parse(text, start, value, refusal);
+        }
+
+        @Override
+        public <T> T parse(CharSequence text, int from, int to, T start, JsonPointerValue<T> value,
+                JsonPointerRefusal<T> refusal) {
+            return parser.parse(text, from, to, start, value, refusal);
+        }
+
+        @Override
+        public <T> T parse(byte[] text, int from, int to, T start, JsonPointerValue<T> value,
+                JsonPointerRefusal<T> refusal) {
+            return parser.parse(text, from, to, start, value, refusal);
+        }
+
+        @Override
+        public <T> JsonPointerReader<T> reader(JsonPointerValue<T> value, JsonPointerRefusal<T> refusal) {
+            return parser.reader(value, refusal);
+        }
+    }
+
+    private static final class TextReads implements Reads {
+
+        @Override
+        public JsonPointer parse(CharSequence text) {
+            return JsonPointer.parse(text);
+        }
+
+        @Override
+        public JsonPointer parse(CharSequence text, int from, int to) {
+            return JsonPointer.parse(text, from, to);
+        }
+
+        @Override
+        public JsonPointer parse(byte[] text, int from, int to) {
+            return JsonPointer.parse(text, from, to);
+        }
+
+        @Override
+        public Optional<JsonPointer> tryParse(CharSequence text) {
+            return JsonPointer.tryParse(text);
+        }
+
+        @Override
+        public Optional<JsonPointer> tryParse(CharSequence text, int from, int to) {
+            return JsonPointer.tryParse(text, from, to);
+        }
+
+        @Override
+        public Optional<JsonPointer> tryParse(byte[] text, int from, int to) {
+            return JsonPointer.tryParse(text, from, to);
+        }
+
+        @Override
+        public boolean isValid(CharSequence text) {
+            return JsonPointer.isValid(text);
+        }
+
+        @Override
+        public boolean isValid(CharSequence text, int from, int to) {
+            return JsonPointer.isValid(text, from, to);
+        }
+
+        @Override
+        public boolean isValid(byte[] text, int from, int to) {
+            return JsonPointer.isValid(text, from, to);
+        }
+
+        @Override
+        public <T> T parse(CharSequence text, T start, JsonPointerValue<T> value,
+                JsonPointerRefusal<T> refusal) {
+            return JsonPointer.parse(text, start, value, refusal);
+        }
+
+        @Override
+        public <T> T parse(CharSequence text, int from, int to, T start, JsonPointerValue<T> value,
+                JsonPointerRefusal<T> refusal) {
+            return JsonPointer.parse(text, from, to, start, value, refusal);
+        }
+
+        @Override
+        public <T> T parse(byte[] text, int from, int to, T start, JsonPointerValue<T> value,
+                JsonPointerRefusal<T> refusal) {
+            return JsonPointer.parse(text, from, to, start, value, refusal);
+        }
+
+        @Override
+        public <T> JsonPointerReader<T> reader(JsonPointerValue<T> value, JsonPointerRefusal<T> refusal) {
+            return JsonPointer.reader(value, refusal);
+        }
+    }
+
+    private static final class FragmentReads implements Reads {
+
+        @Override
+        public JsonPointer parse(CharSequence text) {
+            return JsonPointer.parseFragment(text);
+        }
+
+        @Override
+        public JsonPointer parse(CharSequence text, int from, int to) {
+            return JsonPointer.parseFragment(text, from, to);
+        }
+
+        @Override
+        public JsonPointer parse(byte[] text, int from, int to) {
+            return JsonPointer.parseFragment(text, from, to);
+        }
+
+        @Override
+        public Optional<JsonPointer> tryParse(CharSequence text) {
+            return JsonPointer.tryParseFragment(text);
+        }
+
+        @Override
+        public Optional<JsonPointer> tryParse(CharSequence text, int from, int to) {
+            return JsonPointer.tryParseFragment(text, from, to);
+        }
+
+        @Override
+        public Optional<JsonPointer> tryParse(byte[] text, int from, int to) {
+            return JsonPointer.tryParseFragment(text, from, to);
+        }
+
+        @Override
+        public boolean isValid(CharSequence text) {
+            return JsonPointer.isValidFragment(text);
+        }
+
+        @Override
+        public boolean isValid(CharSequence text, int from, int to) {
+            return JsonPointer.isValidFragment(text, from, to);
+        }
+
+        @Override
+        public boolean isValid(byte[] text, int from, int to) {
+            return JsonPointer.isValidFragment(text, from, to);
+        }
+
+        @Override
+        public <T> T parse(CharSequence text, T start, JsonPointerValue<T> value,
+                JsonPointerRefusal<T> refusal) {
+            return JsonPointer.parseFragment(text, start, value, refusal);
+        }
+
+        @Override
+        public <T> T parse(CharSequence text, int from, int to, T start, JsonPointerValue<T> value,
+                JsonPointerRefusal<T> refusal) {
+            return JsonPointer.parseFragment(text, from, to, start, value, refusal);
+        }
+
+        @Override
+        public <T> T parse(byte[] text, int from, int to, T start, JsonPointerValue<T> value,
+                JsonPointerRefusal<T> refusal) {
+            return JsonPointer.parseFragment(text, from, to, start, value, refusal);
+        }
+
+        @Override
+        public <T> JsonPointerReader<T> reader(JsonPointerValue<T> value, JsonPointerRefusal<T> refusal) {
+            return JsonPointer.fragmentReader(value, refusal);
+        }
+    }
+
+    /** A parser of the case's options, {@code min_length} left out where {@code written} is read again. */
+    private static JsonPointerParser parser(boolean fragment, Case c, boolean least) {
+        JsonPointerParser.Builder builder = fragment ? JsonPointer.fragmentParser() : JsonPointer.parser();
+        if (c.option("max_length") != null) {
+            builder.maxLength(HubSuite.integer(c.option("max_length")));
+        }
+        if (least && c.option("min_length") != null) {
+            builder.minLength(HubSuite.integer(c.option("min_length")));
+        }
+        return builder.build();
     }
 
     @TestFactory
@@ -59,6 +305,15 @@ class HubVectorsTest {
             return differences;
         }
         boolean fragment = c.format().equals("fragment");
+        if (c.refused() != null && c.refused().options()) {
+            try {
+                parser(fragment, c, true);
+                differences.add("the parser was built, and the case refuses its options");
+            } catch (IllegalArgumentException e) {
+                // Refused, which is the whole of what the case asks.
+            }
+            return differences;
+        }
         if (c.value() != null) {
             List<String> tokens = strings(c.value());
             if (c.refused() != null) {
@@ -66,20 +321,36 @@ class HubVectorsTest {
                 return differences;
             }
             made(tokens, differences);
+            // A value is written whatever the length of its text, which the greatest limit reads again.
+            Reads again = new ParserReads((fragment ? JsonPointer.fragmentParser().maxLength(65_536)
+                    : JsonPointer.parser().maxLength(8_192)).build());
             for (JsonPointer pointer : List.of(JsonPointer.of(tokens.toArray(String[]::new)), JsonPointer.of(tokens),
                     built(tokens))) {
-                written(fragment, pointer, c.written(), differences);
+                written(fragment, again, pointer, c.written(), differences);
             }
             return differences;
         }
+        read(c, fragment, "the parser's ", new ParserReads(parser(fragment, c, true)),
+                new ParserReads(parser(fragment, c, false)), differences);
+        if (c.options() == null) {
+            Reads named = fragment ? new FragmentReads() : new TextReads();
+            read(c, fragment, "JsonPointer's ", named, named, differences);
+        }
+        return differences;
+    }
+
+    /** Every read of the case's text, and of what is written of it, each difference under {@code whose} name. */
+    private static void read(Case c, boolean fragment, String whose, Reads parser, Reads again,
+                             List<String> every) {
+        List<String> differences = new ArrayList<>();
         List<Read> reads = new ArrayList<>();
         if (c.input() != null) {
-            text(c, fragment, reads, differences);
+            text(c, fragment, parser, reads, differences);
             if (!lone(c.input())) {
-                octets(c, fragment, c.input().getBytes(StandardCharsets.UTF_8), c.input(), reads, differences);
+                octets(c, fragment, parser, c.input().getBytes(StandardCharsets.UTF_8), c.input(), reads, differences);
             }
         } else {
-            octets(c, fragment, c.octets(), null, reads, differences);
+            octets(c, fragment, parser, c.octets(), null, reads, differences);
         }
         for (Read read : reads) {
             read.judge(c, differences);
@@ -89,18 +360,17 @@ class HubVectorsTest {
             made(tokens, differences);
             JsonPointer of = JsonPointer.of(tokens);
             if (c.input() != null) {
-                JsonPointer read = fragment ? JsonPointer.parseFragment(c.input()) : JsonPointer.parse(c.input());
-                written(fragment, read, c.written(), differences);
+                JsonPointer read = parser.parse(c.input());
+                written(fragment, again, read, c.written(), differences);
                 derived(fragment, read, c.written(), differences);
                 if (!read.equals(of)) {
-                    differences.add((fragment ? "parseFragment" : "parse") + " read a pointer not equal to"
-                            + " JsonPointer.of(" + show(tokens) + ")");
+                    differences.add("parse read a pointer not equal to JsonPointer.of(" + show(tokens) + ")");
                 }
             }
-            written(fragment, of, c.written(), differences);
+            written(fragment, again, of, c.written(), differences);
             derived(fragment, of, c.written(), differences);
         }
-        return differences;
+        differences.forEach(difference -> every.add(whose + difference));
     }
 
     /**
@@ -150,61 +420,39 @@ class HubVectorsTest {
     }
 
     /** The text as a {@code String} and a {@code StringBuilder}, whole and over a range of a larger text. */
-    private static void text(Case c, boolean fragment, List<Read> reads, List<String> differences) {
+    private static void text(Case c, boolean fragment, Reads parser, List<Read> reads, List<String> differences) {
         String text = c.input();
         String before = fragment ? BEFORE_FRAGMENT : BEFORE_TEXT;
         String buffer = before + text + (fragment ? AFTER_FRAGMENT : AFTER_TEXT);
         int from = before.length();
         int to = from + text.length();
-        String form = fragment ? "parseFragment" : "parse";
-        if (fragment) {
-            reads.add(new Read("parseFragment(String)", text, 0, false,
-                    () -> JsonPointer.parseFragment(text).tokens()));
-            reads.add(new Read("parseFragment(StringBuilder)", text, 0, false,
-                    () -> JsonPointer.parseFragment(new StringBuilder(text)).tokens()));
-            reads.add(new Read("parseFragment(String, from, to)", text, from, false,
-                    () -> JsonPointer.parseFragment(buffer, from, to).tokens()));
-            reads.add(new Read("parseFragment(text, start, value, throwing())", text, 0, false,
-                    () -> JsonPointer.parseFragment(text, new ArrayList<>(), collect(null),
-                            JsonPointerRefusal.throwing())));
-            present("tryParseFragment(String)", JsonPointer.tryParseFragment(text), c, differences);
-            present("tryParseFragment(String, from, to)", JsonPointer.tryParseFragment(buffer, from, to), c,
-                    differences);
-            verdict("isValidFragment(String)", JsonPointer.isValidFragment(text), c, differences);
-            verdict("isValidFragment(String, from, to)", JsonPointer.isValidFragment(buffer, from, to), c, differences);
-        } else {
-            reads.add(new Read("parse(String)", text, 0, false, () -> JsonPointer.parse(text).tokens()));
-            reads.add(new Read("parse(StringBuilder)", text, 0, false,
-                    () -> JsonPointer.parse(new StringBuilder(text)).tokens()));
-            reads.add(new Read("parse(String, from, to)", text, from, false,
-                    () -> JsonPointer.parse(buffer, from, to).tokens()));
-            reads.add(new Read("parse(text, start, value, throwing())", text, 0, false,
-                    () -> JsonPointer.parse(text, new ArrayList<>(), collect(null), JsonPointerRefusal.throwing())));
-            present("tryParse(String)", JsonPointer.tryParse(text), c, differences);
-            present("tryParse(String, from, to)", JsonPointer.tryParse(buffer, from, to), c, differences);
-            verdict("isValid(String)", JsonPointer.isValid(text), c, differences);
-            verdict("isValid(String, from, to)", JsonPointer.isValid(buffer, from, to), c, differences);
-        }
-        functions(form + "(text, start, value, refusal)", c, text, 0, 0, text.length(), false,
-                (value, refusal) -> fragment ? JsonPointer.parseFragment(text, new ArrayList<>(), value, refusal)
-                        : JsonPointer.parse(text, new ArrayList<>(), value, refusal), differences);
-        functions(form + "(String, from, to, start, value, refusal)", c, text, from, from, to, false,
-                (value, refusal) -> fragment
-                        ? JsonPointer.parseFragment(buffer, from, to, new ArrayList<>(), value, refusal)
-                        : JsonPointer.parse(buffer, from, to, new ArrayList<>(), value, refusal), differences);
-        functions((fragment ? "fragmentReader" : "reader") + "(value, refusal).read(StringBuilder, from, to)", c, text,
-                from, from, to, false, (value, refusal) -> reader(fragment, value, refusal)
+        reads.add(new Read("parse(String)", text, 0, false, () -> parser.parse(text).tokens()));
+        reads.add(new Read("parse(StringBuilder)", text, 0, false,
+                () -> parser.parse(new StringBuilder(text)).tokens()));
+        reads.add(new Read("parse(String, from, to)", text, from, false,
+                () -> parser.parse(buffer, from, to).tokens()));
+        reads.add(new Read("parse(text, start, value, throwing())", text, 0, false,
+                () -> parser.parse(text, new ArrayList<>(), collect(null), JsonPointerRefusal.throwing())));
+        present("tryParse(String)", parser.tryParse(text), c, differences);
+        present("tryParse(String, from, to)", parser.tryParse(buffer, from, to), c, differences);
+        verdict("isValid(String)", parser.isValid(text), c, differences);
+        verdict("isValid(String, from, to)", parser.isValid(buffer, from, to), c, differences);
+        functions("parse(text, start, value, refusal)", c, text, 0, 0, text.length(), false,
+                (value, refusal) -> parser.parse(text, new ArrayList<>(), value, refusal), differences);
+        functions("parse(String, from, to, start, value, refusal)", c, text, from, from, to, false,
+                (value, refusal) -> parser.parse(buffer, from, to, new ArrayList<>(), value, refusal), differences);
+        functions("reader(value, refusal).read(StringBuilder, from, to)", c, text, from, from, to, false,
+                (value, refusal) -> parser.reader(value, refusal)
                         .read(new StringBuilder(buffer), from, to, new ArrayList<>()), differences);
-        functions((fragment ? "fragmentReader" : "reader") + "(value, refusal).read(String)", c, text, 0, 0,
-                text.length(), false, (value, refusal) -> reader(fragment, value, refusal).read(text,
-                        new ArrayList<>()), differences);
+        functions("reader(value, refusal).read(String)", c, text, 0, 0, text.length(), false,
+                (value, refusal) -> parser.reader(value, refusal).read(text, new ArrayList<>()), differences);
     }
 
     /**
      * The octets, whole and over a range of a larger array. {@code text} is the text they are the UTF-8 of, whose
      * code-point index the case states, or null where the case states the octets and an octet index.
      */
-    private static void octets(Case c, boolean fragment, byte[] octets, String text, List<Read> reads,
+    private static void octets(Case c, boolean fragment, Reads parser, byte[] octets, String text, List<Read> reads,
                                List<String> differences) {
         byte[] before = fragment ? BEFORE_FRAGMENT.getBytes(StandardCharsets.US_ASCII) : BEFORE_TEXT_OCTETS;
         byte[] after = fragment ? AFTER_FRAGMENT.getBytes(StandardCharsets.US_ASCII) : AFTER_TEXT_OCTETS;
@@ -215,42 +463,19 @@ class HubVectorsTest {
         int from = before.length;
         int to = from + octets.length;
         String kind = text == null ? "octets" : "UTF-8";
-        String form = fragment ? "parseFragment" : "parse";
-        if (fragment) {
-            reads.add(new Read("parseFragment(byte[] " + kind + ", 0, length)", text, 0, true,
-                    () -> JsonPointer.parseFragment(octets, 0, octets.length).tokens()));
-            reads.add(new Read("parseFragment(byte[] " + kind + ", from, to)", text, from, true,
-                    () -> JsonPointer.parseFragment(buffer, from, to).tokens()));
-            reads.add(new Read("parseFragment(byte[] " + kind + ", from, to, start, value, throwing())", text, from,
-                    true, () -> JsonPointer.parseFragment(buffer, from, to, new ArrayList<>(), collect(null),
-                            JsonPointerRefusal.throwing())));
-            present("tryParseFragment(byte[] " + kind + ")", JsonPointer.tryParseFragment(buffer, from, to), c,
-                    differences);
-            verdict("isValidFragment(byte[] " + kind + ")", JsonPointer.isValidFragment(buffer, from, to), c,
-                    differences);
-        } else {
-            reads.add(new Read("parse(byte[] " + kind + ", 0, length)", text, 0, true,
-                    () -> JsonPointer.parse(octets, 0, octets.length).tokens()));
-            reads.add(new Read("parse(byte[] " + kind + ", from, to)", text, from, true,
-                    () -> JsonPointer.parse(buffer, from, to).tokens()));
-            reads.add(new Read("parse(byte[] " + kind + ", from, to, start, value, throwing())", text, from, true,
-                    () -> JsonPointer.parse(buffer, from, to, new ArrayList<>(), collect(null),
-                            JsonPointerRefusal.throwing())));
-            present("tryParse(byte[] " + kind + ")", JsonPointer.tryParse(buffer, from, to), c, differences);
-            verdict("isValid(byte[] " + kind + ")", JsonPointer.isValid(buffer, from, to), c, differences);
-        }
-        functions(form + "(byte[] " + kind + ", from, to, start, value, refusal)", c, text, from, from, to, true,
-                (value, refusal) -> fragment
-                        ? JsonPointer.parseFragment(buffer, from, to, new ArrayList<>(), value, refusal)
-                        : JsonPointer.parse(buffer, from, to, new ArrayList<>(), value, refusal), differences);
-        functions((fragment ? "fragmentReader" : "reader") + "(value, refusal).read(byte[] " + kind + ")", c, text,
-                from, from, to, true, (value, refusal) -> reader(fragment, value, refusal).read(buffer, from, to,
-                        new ArrayList<>()), differences);
-    }
-
-    private static JsonPointerReader<List<String>> reader(boolean fragment, JsonPointerValue<List<String>> value,
-                                                          JsonPointerRefusal<List<String>> refusal) {
-        return fragment ? JsonPointer.fragmentReader(value, refusal) : JsonPointer.reader(value, refusal);
+        reads.add(new Read("parse(byte[] " + kind + ", 0, length)", text, 0, true,
+                () -> parser.parse(octets, 0, octets.length).tokens()));
+        reads.add(new Read("parse(byte[] " + kind + ", from, to)", text, from, true,
+                () -> parser.parse(buffer, from, to).tokens()));
+        reads.add(new Read("parse(byte[] " + kind + ", from, to, start, value, throwing())", text, from, true,
+                () -> parser.parse(buffer, from, to, new ArrayList<>(), collect(null), JsonPointerRefusal.throwing())));
+        present("tryParse(byte[] " + kind + ")", parser.tryParse(buffer, from, to), c, differences);
+        verdict("isValid(byte[] " + kind + ")", parser.isValid(buffer, from, to), c, differences);
+        functions("parse(byte[] " + kind + ", from, to, start, value, refusal)", c, text, from, from, to, true,
+                (value, refusal) -> parser.parse(buffer, from, to, new ArrayList<>(), value, refusal), differences);
+        functions("reader(value, refusal).read(byte[] " + kind + ")", c, text, from, from, to, true,
+                (value, refusal) -> parser.reader(value, refusal).read(buffer, from, to, new ArrayList<>()),
+                differences);
     }
 
     /** A fold that collects the tokens it is handed, counting its calls where {@code calls} is given. */
@@ -272,10 +497,10 @@ class HubVectorsTest {
             try {
                 tokens = call.get();
             } catch (JsonPointerSyntaxException e) {
-                String answered = answered(c, text, offset, octets, new Syntax(e.reason(), e.index()));
-                if (answered != null) {
-                    differences.add(name + " refused " + answered + ", expected " + expected(c));
-                }
+                refused(name, c, text, offset, octets, new Refused(e.reason(), e.index(), null), differences);
+                return;
+            } catch (JsonPointerConstraintException e) {
+                refused(name, c, text, offset, octets, new Refused(null, 0, e.constraint()), differences);
                 return;
             } catch (RuntimeException e) {
                 differences.add(name + " raised " + e + ", expected " + expected(c));
@@ -293,8 +518,12 @@ class HubVectorsTest {
      * The refusal worded for a report where it is not the case's, else null. A read of characters is held to the case's
      * code-point index; a read of octets to the octet index of it, which for a case of {@code octets} is the case's.
      */
-    private static String answered(Case c, String text, int offset, boolean octets, Syntax refused) {
+    private static String answered(Case c, String text, int offset, boolean octets, Refused refused) {
         HubSuite.Refusal expected = c.refused();
+        if (refused.constraint() != null) {
+            String constraint = refused.constraint().name().toLowerCase(Locale.ROOT);
+            return expected != null && constraint.equals(expected.constraint()) ? null : constraint;
+        }
         int at = refused.index() - offset;
         if (at < 0 || !octets && at > text.length()) {
             return refused.reason() + " at " + refused.index() + ", outside the text";
@@ -308,28 +537,46 @@ class HubVectorsTest {
         return refused.reason() + " at " + (octets ? "octet " : "") + index;
     }
 
+    private static void refused(String name, Case c, String text, int offset, boolean octets, Refused refused,
+                                List<String> differences) {
+        String answered = answered(c, text, offset, octets, refused);
+        if (answered != null) {
+            differences.add(name + " refused " + answered + ", expected " + expected(c));
+        }
+    }
+
     /**
      * The caller's functions: the refusal receives what the exception would carry, and the range it was given, and the
      * fold is never called for a text refused.
      */
     private static void functions(String name, Case c, String text, int offset, int from, int to, boolean octets,
                                   Functions call, List<String> differences) {
-        Syntax[] got = new Syntax[1];
+        Refused[] got = new Refused[1];
         int[] calls = new int[1];
-        JsonPointerRefusal<List<String>> refusal = (t, f, e, reason, index) -> {
-            if (f != from || e != to) {
-                differences.add(name + " handed its refusal the range [" + f + ", " + e + "), not [" + from + ", "
-                        + to + ")");
+        JsonPointerRefusal<List<String>> refusal = new JsonPointerRefusal<>() {
+
+            @Override
+            public List<String> syntax(CharSequence t, int f, int e, Reason reason, int index) {
+                return told(f, e, new Refused(reason, index, null));
             }
-            got[0] = new Syntax(reason, index);
-            return null;
+
+            @Override
+            public List<String> length(CharSequence t, int f, int e, Constraint constraint, int limit) {
+                return told(f, e, new Refused(null, 0, constraint));
+            }
+
+            private List<String> told(int f, int e, Refused refused) {
+                if (f != from || e != to) {
+                    differences.add(name + " handed its refusal the range [" + f + ", " + e + "), not [" + from + ", "
+                            + to + ")");
+                }
+                got[0] = refused;
+                return null;
+            }
         };
         List<String> read = call.parse(collect(calls), refusal);
         if (got[0] != null) {
-            String answered = answered(c, text, offset, octets, got[0]);
-            if (answered != null) {
-                differences.add(name + " refused " + answered + ", expected " + expected(c));
-            }
+            refused(name, c, text, offset, octets, got[0], differences);
             if (calls[0] != 0) {
                 differences.add(name + " folded " + calls[0] + " tokens of a text it refused");
             }
@@ -375,7 +622,8 @@ class HubVectorsTest {
     }
 
     /** Every writer of the form, and the text written read back to the same pointer. */
-    private static void written(boolean fragment, JsonPointer pointer, String expected, List<String> differences) {
+    private static void written(boolean fragment, Reads again, JsonPointer pointer, String expected,
+                                List<String> differences) {
         String what = (fragment ? "fragment" : "text") + " of " + show(pointer.tokens());
         byte[] octets = expected.getBytes(fragment ? StandardCharsets.US_ASCII : StandardCharsets.UTF_8);
         byte[] into = new byte[octets.length + 3];
@@ -386,8 +634,8 @@ class HubVectorsTest {
                 differences.add(what + ": fragmentOctets() is " + pointer.fragmentOctets() + ", not " + octets.length);
             }
             end = pointer.writeFragment(into, 2);
-            if (!JsonPointer.parseFragment(expected).equals(pointer)) {
-                differences.add(what + ": parseFragment(" + HubSuite.show(expected) + ") is another pointer");
+            if (!again.parse(expected).equals(pointer)) {
+                differences.add(what + ": parse(" + HubSuite.show(expected) + ") is another pointer");
             }
         } else {
             same(what + ": text()", expected, pointer.text(), differences);
@@ -399,7 +647,7 @@ class HubVectorsTest {
                 differences.add(what + ": textOctets() is " + pointer.textOctets() + ", not " + octets.length);
             }
             end = pointer.writeText(into, 2);
-            if (!JsonPointer.parse(expected).equals(pointer)) {
+            if (!again.parse(expected).equals(pointer)) {
                 differences.add(what + ": parse(" + HubSuite.show(expected) + ") is another pointer");
             }
         }

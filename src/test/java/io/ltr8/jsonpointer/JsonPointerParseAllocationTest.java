@@ -18,6 +18,8 @@ package io.ltr8.jsonpointer;
 import static io.ltr8.jsonpointer.AllocationProbe.sink;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
+import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Supplier;
@@ -46,6 +48,9 @@ class JsonPointerParseAllocationTest {
     private static final String REFUSED_IN_BUFFER = "ref=/foo/~2;";
     private static final byte[] REFUSED_OCTETS = REFUSED_IN_BUFFER.getBytes(StandardCharsets.US_ASCII);
     private static final int REFUSED_TO = 11;
+    private static final String LONG = "/".repeat(1_025);
+    private static final StringBuilder LONG_BUILDER = new StringBuilder(LONG);
+    private static final byte[] LONG_OCTETS = LONG.getBytes(StandardCharsets.US_ASCII);
     private static final String ENCODED = "/c%25d/0";
     private static final String FRAGMENT_REFUSED = "/foo/%2";
 
@@ -59,7 +64,18 @@ class JsonPointerParseAllocationTest {
     /** A value function that captures nothing and returns the value it is given, and a refusal returning one held. */
     private static final Object HELD = new Object();
     private static final JsonPointerValue<Object> SAME = (value, token, from, to) -> value;
-    private static final JsonPointerRefusal<Object> SENTINEL = (text, from, to, reason, index) -> HELD;
+    private static final JsonPointerRefusal<Object> SENTINEL = new JsonPointerRefusal<>() {
+
+        @Override
+        public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            return HELD;
+        }
+
+        @Override
+        public Object length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+            return HELD;
+        }
+    };
     private static final JsonPointerReader<Object> READER = JsonPointer.reader(SAME, SENTINEL);
     private static final JsonPointerReader<Object> FRAGMENT_READER = JsonPointer.fragmentReader(SAME, SENTINEL);
 
@@ -107,6 +123,12 @@ class JsonPointerParseAllocationTest {
         ledger.none("JsonPointer.tryParse refused", () -> sink = JsonPointer.tryParse(REFUSED));
         ledger.none("JsonPointer.isValid refused", () -> sink = JsonPointer.isValid(REFUSED));
         ledger.none("the empty pointer", () -> sink = JsonPointer.parse(""));
+        ledger.throwsAtMost("JsonPointer.parse refused for its length", JsonPointerConstraintException.class,
+                () -> sink = JsonPointer.parse(LONG), 4000);
+        ledger.none("JsonPointer.tryParse refused for its length", () -> sink = JsonPointer.tryParse(LONG_BUILDER));
+        ledger.none("JsonPointer.isValid refused for its length", () -> sink = JsonPointer.isValid(LONG));
+        ledger.none("JsonPointer.isValid byte[] refused for its length",
+                () -> sink = JsonPointer.isValid(LONG_OCTETS, 0, LONG_OCTETS.length));
     }
 
     @Test
@@ -159,15 +181,35 @@ class JsonPointerParseAllocationTest {
         ledger.none("JsonPointer.parse StringBuilder, a fold",
                 () -> sink = JsonPointer.parse(BUILDER, HELD, SAME, SENTINEL));
         ledger.none("bound reader .read, a fold", () -> sink = READER.read(TEXT, HELD));
+        ledger.none("bound reader .read ranged, a fold", () -> sink = READER.read(IN_BUFFER, FROM, TO, HELD));
+        ledger.none("bound reader .read StringBuilder, a fold", () -> sink = READER.read(BUILDER, HELD));
         ledger.none("JsonPointer.parseFragment, a fold",
                 () -> sink = JsonPointer.parseFragment(TEXT, HELD, SAME, SENTINEL));
+        ledger.none("JsonPointer.parseFragment ranged, a fold",
+                () -> sink = JsonPointer.parseFragment(IN_BUFFER, FROM, TO, HELD, SAME, SENTINEL));
+        ledger.none("JsonPointer.parseFragment StringBuilder, a fold",
+                () -> sink = JsonPointer.parseFragment(BUILDER, HELD, SAME, SENTINEL));
         ledger.none("bound fragment reader .read, a fold", () -> sink = FRAGMENT_READER.read(TEXT, HELD));
+        ledger.none("bound fragment reader .read ranged, a fold",
+                () -> sink = FRAGMENT_READER.read(IN_BUFFER, FROM, TO, HELD));
+        ledger.none("bound fragment reader .read StringBuilder, a fold",
+                () -> sink = FRAGMENT_READER.read(BUILDER, HELD));
         ledger.atMost("JsonPointer.parse byte[], a fold",
                 () -> sink = JsonPointer.parse(OCTETS, FROM, TO, HELD, SAME, SENTINEL), 20);
+        ledger.atMost("JsonPointer.parseFragment byte[], a fold",
+                () -> sink = JsonPointer.parseFragment(OCTETS, FROM, TO, HELD, SAME, SENTINEL), 20);
         ledger.atMost("bound reader .read byte[], a fold", () -> sink = READER.read(OCTETS, FROM, TO, HELD), 20);
+        ledger.atMost("bound fragment reader .read byte[], a fold",
+                () -> sink = FRAGMENT_READER.read(OCTETS, FROM, TO, HELD), 20);
         ledger.none("JsonPointer.parse refused, a held sentinel",
                 () -> sink = JsonPointer.parse(REFUSED, HELD, SAME, SENTINEL));
         ledger.none("bound reader .read refused, a held sentinel", () -> sink = READER.read(REFUSED, HELD));
+        ledger.none("JsonPointer.parseFragment refused, a held sentinel",
+                () -> sink = JsonPointer.parseFragment(FRAGMENT_REFUSED, HELD, SAME, SENTINEL));
+        ledger.none("JsonPointer.parse refused for its length, a held sentinel",
+                () -> sink = JsonPointer.parse(LONG, HELD, SAME, SENTINEL));
+        ledger.atMost("JsonPointer.parse byte[] refused for its length, a held sentinel",
+                () -> sink = JsonPointer.parse(LONG_OCTETS, 0, LONG_OCTETS.length, HELD, SAME, SENTINEL), 20);
         ledger.atMost("JsonPointer.parse byte[] refused, a held sentinel",
                 () -> sink = JsonPointer.parse(REFUSED_OCTETS, FROM, REFUSED_TO, HELD, SAME, SENTINEL), 20);
         ledger.throwsAtMost("JsonPointer.parse refused, throwing()", JsonPointerSyntaxException.class,

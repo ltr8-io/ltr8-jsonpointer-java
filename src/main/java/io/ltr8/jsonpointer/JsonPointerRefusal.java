@@ -15,6 +15,7 @@
  */
 package io.ltr8.jsonpointer;
 
+import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
 
 /**
@@ -22,10 +23,14 @@ import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
  * that the caller decides what a refusal is. It returns the parse's result or throws: the caller's own exception, or
  * a value the caller reads as refused. What it returns is not judged again.
  *
+ * <p>Its one function to write is {@link #syntax}, of a text that is no pointer. A text of a length the parser does not
+ * take goes to {@link #length}, which throws unless it is overridden. Every parser has a limit on a text's length, so a
+ * caller that must not be thrown at overrides it.
+ *
  * <p>It receives the sequence and the range the parse was given, so that a function capturing nothing serves every
- * call and nothing is allocated for a refusal it handles. The sequence must not be retained past the call. Over
- * octets it is handed them as a {@link CharSequence} whose every character is the octet of its value.
- * {@link #throwing()} is the refusal {@code parse} uses.
+ * call, and a refusal it handles allocates nothing over a {@link CharSequence}. Over octets it is handed them as a
+ * {@link CharSequence} whose every character is the octet of its value, made for the call. The sequence must not be
+ * retained past the call. {@link #throwing()} is the refusal {@code parse} uses.
  *
  * @param <T> the value the parse returns
  */
@@ -42,8 +47,21 @@ public interface JsonPointerRefusal<T> {
     T syntax(CharSequence text, int from, int to, Reason reason, int index);
 
     /**
-     * The refusal {@link JsonPointer#parse(CharSequence)} uses: it throws a {@link JsonPointerSyntaxException} with
-     * the reason, index and message {@code parse} gives, and returns nothing, so it serves a parse of any value.
+     * Answers text over {@code [from, to)} of {@code text} whose length {@code constraint} refuses. It is judged before
+     * anything else of the text, which may be no pointer.
+     *
+     * @param limit the parser's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in UTF-8 bytes
+     * @return the parse's result
+     * @throws JsonPointerConstraintException unless overridden, as {@link JsonPointer#parse(CharSequence)} throws it
+     */
+    default T length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+        throw new JsonPointerConstraintException(constraint, limit, text, from, to);
+    }
+
+    /**
+     * The refusal {@link JsonPointer#parse(CharSequence)} uses: it throws a {@link JsonPointerSyntaxException} or a
+     * {@link JsonPointerConstraintException} with the reason, index, constraint and message {@code parse} gives, and
+     * returns nothing, so it serves a parse of any value.
      */
     @SuppressWarnings("unchecked")
     static <T> JsonPointerRefusal<T> throwing() {

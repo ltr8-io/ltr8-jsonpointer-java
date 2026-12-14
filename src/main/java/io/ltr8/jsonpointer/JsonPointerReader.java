@@ -19,20 +19,20 @@ import java.util.Objects;
 
 /**
  * A reader of JSON Pointers in one form with a value function and a refusal function bound to it once, from
- * {@link JsonPointer#reader} or {@link JsonPointer#fragmentReader}: each read is {@link JsonPointer}'s {@code parse}
- * or {@code parseFragment} with those two functions. Immutable, and safe to share between threads where the two
- * functions are.
+ * {@link JsonPointer#reader}, {@link JsonPointer#fragmentReader} or {@link JsonPointerParser#reader}: each read is a
+ * {@code parse} with those two functions, under the limits on a text's length of the parser it is from, which are the
+ * defaults where it is {@link JsonPointer}'s. Immutable, and safe to share between threads where the two functions are.
  *
  * @param <T> the value a read returns
  */
 public final class JsonPointerReader<T> {
 
-    private final boolean fragment;
+    private final JsonPointerParser parser;
     private final JsonPointerValue<T> value;
     private final JsonPointerRefusal<T> refusal;
 
-    JsonPointerReader(boolean fragment, JsonPointerValue<T> value, JsonPointerRefusal<T> refusal) {
-        this.fragment = fragment;
+    JsonPointerReader(JsonPointerParser parser, JsonPointerValue<T> value, JsonPointerRefusal<T> refusal) {
+        this.parser = parser;
         this.value = Objects.requireNonNull(value, "value");
         this.refusal = Objects.requireNonNull(refusal, "refusal");
     }
@@ -54,7 +54,7 @@ public final class JsonPointerReader<T> {
      * @throws NullPointerException if {@code text} is null
      */
     public T read(CharSequence text, int from, int to, T start) {
-        return JsonPointer.read(text, from, to, fragment, start, value, refusal);
+        return parser.parse(text, from, to, start, value, refusal);
     }
 
     /**
@@ -65,6 +65,6 @@ public final class JsonPointerReader<T> {
      * @throws NullPointerException if {@code text} is null
      */
     public T read(byte[] text, int from, int to, T start) {
-        return JsonPointer.read(text, from, to, fragment, start, value, refusal);
+        return parser.parse(text, from, to, start, value, refusal);
     }
 }

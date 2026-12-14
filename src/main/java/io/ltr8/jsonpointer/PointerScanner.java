@@ -268,9 +268,8 @@ final class PointerScanner {
                 if (--pending > 0) {
                     continue;
                 }
-                // Beyond ASCII, so neither a separator, a tilde nor an escape's digit; only its place is judged.
+                // Beyond ASCII, so neither a separator, a tilde nor an escape's digit, whichever it is.
                 codePoint = 0x80;
-                at = leadAt;
             }
             if (first) {
                 first = false;

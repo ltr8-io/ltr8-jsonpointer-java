@@ -160,6 +160,15 @@ Each is easy to break silently; the test that holds it is named.
 - **The whole text is judged before any token is walked.** `PointerScanner` makes two passes, so a refused text is
   never handed to a caller's `JsonPointerValue`, and a pointer's array is sized once
   (`CallerFunctionsTest.aRefusedTextIsNeverHandedAToken`).
+- **A text's length is judged before anything else of it**, and is the bytes of its UTF-8, a lone surrogate three.
+  `Utf8Length` answers it as two questions, whether the text is shorter and whether it is longer, neither made from the
+  other, and each reads no more of the text than tells: none of a text of up to a third of its limit
+  (`LengthLimitTest.everyTextIsHeldToItsUtf8Bytes`, `LengthLimitTest.aTextOfUpToAThirdOfItsLimitIsReadByTheScanAlone`,
+  `Utf8LengthTest`).
+- **No text of more characters than its limit is read**, so a refusal's cost does not grow with the text
+  (`LengthLimitTest.noCharacterIsReadOfATextOfMoreThanTheLimit`).
+- **`JsonPointer`'s reads are those of a `JsonPointerParser` of the defaults**, and the README's table states the
+  defaults and the greatest limits (`HubVectorsTest`, `LengthLimitTest.theReadmeStatesTheLimits`).
 - **The refusal is the first in text order of the lowest layer that refuses**: the fragment's grammar (`CHARACTER`,
   `PERCENT`), then the encoding (`ENCODING`), then the pointer (`START`, `ESCAPE`). `Reason` declares them in that
   order (`TextParseTest.theEncodingIsJudgedBeforeThePointer`, `TextParseTest.theFirstRefusalOfThePointerIsGiven`,

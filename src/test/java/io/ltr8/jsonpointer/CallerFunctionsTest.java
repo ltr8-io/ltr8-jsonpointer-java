@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -123,6 +124,44 @@ class CallerFunctionsTest {
                 () -> JsonPointer.parse("/~", "", (value, token, from, to) -> value, JsonPointerRefusal.throwing()));
         assertEquals(Reason.ESCAPE, refused.reason());
         assertEquals(1, refused.index());
+    }
+
+    /** The refusal as the README writes it, of a caller that must not be thrown at. */
+    private static final class Told implements JsonPointerRefusal<String> {
+
+        @Override
+        public String syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            return text + " " + from + " " + to + " " + reason + " " + index;
+        }
+
+        @Override
+        public String length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+            return text + " " + from + " " + to + " " + constraint + " " + limit;
+        }
+    }
+
+    @Test
+    void theRefusalReceivesTheLengthsConstraintAndTheLimitInForce() {
+        JsonPointerValue<String> same = (value, token, from, to) -> value;
+        JsonPointerParser parser = JsonPointer.parser().minLength(2).maxLength(4).build();
+        String text = "xx/a/bc/d";
+        byte[] octets = text.getBytes(StandardCharsets.US_ASCII);
+        assertEquals(text + " 2 7 MAX_LENGTH 4", parser.parse(text, 2, 7, "", same, new Told()));
+        assertEquals(text + " 2 3 MIN_LENGTH 2", parser.parse(text, 2, 3, "", same, new Told()));
+        assertEquals(text + " 2 7 MAX_LENGTH 4", parser.parse(octets, 2, 7, "", same, new Told()));
+        assertEquals(text + " 2 3 MIN_LENGTH 2", parser.reader(same, new Told()).read(octets, 2, 3, ""));
+        assertEquals(text + " 0 3 START 0", parser.parse(text, 0, 3, "", same, new Told()));
+        String longer = "/".repeat(1025);
+        assertEquals(longer + " 0 1025 MAX_LENGTH 1024", JsonPointer.reader(same, new Told()).read(longer, ""));
+    }
+
+    @Test
+    void aRefusalOfSyntaxAloneThrowsForALength() {
+        List<Seen> seen = new ArrayList<>();
+        JsonPointerConstraintException refused = assertThrows(JsonPointerConstraintException.class, () -> JsonPointer
+                .parse("/".repeat(1025), seen, SEEN, (text, from, to, reason, index) -> null));
+        assertEquals(Constraint.MAX_LENGTH, refused.constraint());
+        assertTrue(seen.isEmpty());
     }
 
     @Test

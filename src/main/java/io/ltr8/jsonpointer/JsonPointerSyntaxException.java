@@ -16,10 +16,11 @@
 package io.ltr8.jsonpointer;
 
 /**
- * Thrown by {@link JsonPointer#parse} and {@link JsonPointer#parseFragment}, and by
+ * Thrown by {@link JsonPointer#parse}, {@link JsonPointer#parseFragment} and {@link JsonPointerParser#parse}, and by
  * {@link JsonPointerRefusal#throwing()} in any parse given it, when the text is not a JSON Pointer in the form read,
- * and by nothing else. {@link #reason()} and {@link #index()} say what was wrong and where, and are the same in every
- * port of this library; the message is for reading, and may change.
+ * and by nothing else. A text of a length the parser does not take is refused first, with a
+ * {@link JsonPointerConstraintException}. {@link #reason()} and {@link #index()} say what was wrong and where, and are
+ * the same in every port of this library; the message is for reading, and may change.
  *
  * <p>The text is judged in three layers, and the refusal is the first in text order of the lowest layer that refuses:
  * the fragment's own grammar ({@link Reason#CHARACTER}, {@link Reason#PERCENT}), read only in the fragment form; then

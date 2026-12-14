@@ -57,7 +57,8 @@ octets are the pointer's text: `%2F` is a `/` and separates tokens, and `%7E30` 
 written with the fewest percent-encodings, in upper case, as RFC 3986 §2.1 recommends, so it may differ from the
 spelling read; `JsonPointer.parseFragment("/%61").fragment()` is `/a`.
 
-The text is judged in layers, and the refusal is the first in text order of the lowest layer that refuses: the
+A text is held to [a length](#the-limit-on-a-texts-length) before anything else is judged of it. It is then
+judged in layers, and the refusal is the first in text order of the lowest layer that refuses: the
 fragment's grammar, read only in the fragment form; then the encoding; then the pointer. A refusal is a
 `JsonPointerSyntaxException` with a reason and an index into the caller's sequence, which counts `char`s, UTF-16
 units, over a `CharSequence`, and octets over a `byte[]`:
@@ -75,6 +76,46 @@ value (`arrayIndex`) is from 0 to 2<sup>53</sup> - 1, the greatest integer every
 JavaScript's included; past it, and for a token that is not an index, the value is -1. `isAfterLast` is the token
 `-`.
 
+## The limit on a text's length
+
+Every read holds its text to a maximum length:
+
+| What is read | Default `maxLength` | At most | What is counted |
+|---|---|---|---|
+| a pointer's text, by `JsonPointer.parse`, `tryParse`, `isValid` and `reader` | 1,024 | 8,192 | UTF-8 bytes of the text |
+| a fragment, by `parseFragment`, `tryParseFragment`, `isValidFragment` and `fragmentReader` | 8,192 | 65,536 | UTF-8 bytes of the text |
+
+The limits are this library's: RFC 6901 bounds no pointer, and RFC 3986 no fragment. The length is of the text as it is
+written, or of the range where one is read: `~0` is two bytes, and in a fragment `%C3%A9` is six. A lone surrogate,
+which UTF-8 does not encode, counts three. Over octets the length is their number.
+
+A text past its limit is refused for that, whatever else is wrong with it. One of more `char`s than the limit is
+refused with none read, and no other has more to read than the limit, so the cost does not grow with the text. The
+refusal is a `JsonPointerConstraintException` and no `JsonPointerSyntaxException`; both are an
+`IllegalArgumentException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH` where a caller has set
+a `minLength`, and its message states the limit, as `is longer than maxLength, 1024 UTF-8 bytes`.
+
+**To tell a text too long from one that is no pointer** where `tryParse` is empty or `isValid` false, `parse` the text
+and catch the one exception or the other, or give a read a `JsonPointerRefusal`
+([below](#the-callers-functions)): it is called at `length` for the one and at `syntax` for the other, and nothing is
+thrown.
+
+**To raise it**, a caller makes a parser, up to the greatest limit of the table:
+
+```java
+JsonPointerParser longer = JsonPointer.parser().maxLength(4_096).build();
+JsonPointer deep = longer.parse("/definitions".repeat(100));            // 1,200 bytes, which JsonPointer.parse refuses
+JsonPointerParser fragments = JsonPointer.fragmentParser().maxLength(20_000).build();
+```
+
+A `JsonPointerParser` is immutable, and has each read of its form: `parse`, `tryParse`, `isValid` and `reader`. Its
+options are `maxLength` and `minLength`, which is 0 unless it is set. A `maxLength` of 0 takes the empty pointer alone.
+Options no text could meet, or past the greatest limit, are refused by `build()` with an `IllegalArgumentException`.
+
+There is no way to say no limit. A pointer longer than 8,192 bytes takes a parser of the caller's own, whose tokens
+`JsonPointer.of` makes a pointer of: **making a pointer from its tokens and writing one are not limited**, so a text
+written may be longer than a read takes. Nor are the functions over a token, `arrayIndex` among them.
+
 ## Use
 
 ```java
@@ -86,6 +127,7 @@ JsonPointer.parseFragment(uri, uri.indexOf('#') + 1, uri.length());      // a ra
 Optional<JsonPointer> maybe = JsonPointer.tryParse(text);
 boolean isOne = JsonPointer.isValid(buffer, from, to);                   // a range of a larger CharSequence
 JsonPointer fromOctets = JsonPointer.parse(utf8, from, to);               // a range of a byte[], read in place
+JsonPointerParser wide = JsonPointer.parser().maxLength(8_192).build();  // to a length other than the default
 
 JsonPointer.of("a/b", "", "~").text();                                   // "/a~1b//~0"
 JsonPointer.of("a b", "é").fragment();                              // "/a%20b/%C3%A9"
@@ -116,6 +158,24 @@ judged before the first token is handed over, so a refused text is never folded,
 answers it instead, with the reason and the index `JsonPointerSyntaxException` would carry. A refusal returns the
 result or throws; what it returns is not judged again. `parse(text)` builds a `JsonPointer` and throws, as
 `JsonPointerRefusal.throwing()` does.
+
+A text past [the limit on its length](#the-limit-on-a-texts-length) goes to the refusal's `length`, with the constraint and
+the limit. It throws a `JsonPointerConstraintException` unless it is overridden, so a refusal written as a lambda, as
+below, answers a text that is no pointer and throws for one too long. A caller that must not be thrown at writes both:
+
+```java
+JsonPointerRefusal<Object> none = new JsonPointerRefusal<>() {
+    @Override
+    public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        return null;
+    }
+
+    @Override
+    public Object length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+        return null;
+    }
+};
+```
 
 A token is handed decoded. Where it is written as it reads, with no escape and in the fragment no percent-encoding,
 it is handed in place: the caller's own sequence, and the range where the token is in it, so nothing is copied. Any
@@ -152,6 +212,8 @@ allocates and drops: its bytes less those of the `JsonPointer` (24), its array o
 For a form that returns a `boolean`, the figure is everything it allocates. A thrown refusal is the exception, its
 message and its stack trace, most of it the stack trace, which grows with the caller's stack: these were measured
 with the parse called from a frame 93 deep.
+
+A text refused for its length, past 1,024 bytes, allocates nothing but where it throws, and there 3,096.
 
 The text is read by index and never copied short of a token or a refusal, so a whole text, a range `[from, to)`, a
 `CharSequence` that is not a `String` and a range of octets cost the same on success; each is measured.
@@ -201,6 +263,9 @@ Every parse judges the whole text first, one character at a time, and only then 
 is never handed to a caller's function and a pointer's array is sized once. A token is copied only to become a
 `String` of its own: in place, the fold copies nothing. A writer into a `byte[]` counts its octets only where the
 array's room from the offset could be short of the longest text the tokens might make.
+
+The limit on a text's length costs a pointer of up to 341 characters nothing, since no character is more than three bytes.
+A longer one is read again, as far as tells that its bytes are within the limit, and so is a fragment of more than 2,730.
 
 Nanoseconds a call, median of 14 timed runs over two JVMs, each entry in a JVM of its own, cycling through 1,024
 distinct pointers of four tokens and 43 to 47 characters, such as `/definitions/address7/properties/street_name`,
