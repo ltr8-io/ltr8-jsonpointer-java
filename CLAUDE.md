@@ -66,7 +66,7 @@ before the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`
 script; it never skips. `.suite/` is ignored by git and is in no jar. The reader is the test package `io.ltr8.vectors`,
 which reads version 2 of the case format every ltr8 hub's suite shares. A run reports its totals in the test's output
 (`build/test-results/test/TEST-io.ltr8.jsonpointer.HubVectorsTest.xml`): every case run and passed, none skipped.
-Moving the pin is a change of its own, and the report gives the count of cases run.
+Moving the pin is a change of its own, and the report gives the count of cases run, which `HubVectorsTest` asserts.
 
 ## A change
 
