@@ -16,6 +16,10 @@
 package io.ltr8.jsonpointer;
 
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
+import io.ltr8.unicode.units.Utf16;
+import io.ltr8.unicode.units.Utf8;
+import io.ltr8.unicode.units.Utf8Refusal;
+import io.ltr8.unicode.units.Utf8Value;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -32,6 +36,9 @@ final class PointerScanner {
     static final long DECODE = 1L << 32;
 
     private static final Reason[] REASONS = Reason.values();
+
+    private static final Utf8Value<byte[], Integer> WELL_FORMED = (octets, from, to) -> -1;
+    private static final Utf8Refusal<byte[], Integer> ILL_FORMED_AT = (octets, from, to, reason, index, length) -> index;
 
     /** RFC 3986's {@code fragment} characters but {@code %}, as bits by code: below 64, and from 64 to 127. */
     private static final long FRAGMENT_LOW;
@@ -83,7 +90,8 @@ final class PointerScanner {
 
     /**
      * The pointer's form over UTF-16. A lone surrogate returns at once, being of the lowest layer; a syntax refusal
-     * is held, so that a lone surrogate after it still wins.
+     * is held, so that a lone surrogate after it still wins. At the first surrogate the rest of the text is judged for
+     * a lone one, so every surrogate after it is half of a pair, and neither half is a {@code /} or a {@code ~}.
      */
     static long scanText(CharSequence text, int from, int to) {
         if (from == to) {
@@ -91,6 +99,7 @@ final class PointerScanner {
         }
         long syntax = charAt(text, from) == '/' ? 0 : refusal(Reason.START, from);
         int count = 0;
+        boolean paired = false;
         for (int i = from; i < to; i++) {
             char c = charAt(text, i);
             if (c == '/') {
@@ -99,12 +108,12 @@ final class PointerScanner {
                 if (syntax == 0 && !escapeFollows(text, i, to)) {
                     syntax = refusal(Reason.ESCAPE, i);
                 }
-            } else if (Character.isSurrogate(c)) {
-                if (Character.isHighSurrogate(c) && i + 1 < to && Character.isLowSurrogate(charAt(text, i + 1))) {
-                    i++;
-                } else {
-                    return refusal(Reason.ENCODING, i);
+            } else if (!paired && Character.isSurrogate(c)) {
+                int lone = Utf16.loneSurrogateIndex(text, i, to);
+                if (lone >= 0) {
+                    return refusal(Reason.ENCODING, lone);
                 }
+                paired = true;
             }
         }
         return syntax != 0 ? syntax : count;
@@ -118,60 +127,43 @@ final class PointerScanner {
         return next == '0' || next == '1';
     }
 
-    /** The pointer's form over UTF-8, as {@link #scanText(CharSequence, int, int)} reads UTF-16. */
+    /**
+     * The pointer's form over UTF-8, as {@link #scanText(CharSequence, int, int)} reads UTF-16. Every octet before the
+     * first beyond ASCII is a character, so the rest is judged as UTF-8 from there, and no octet of a sequence is a
+     * {@code /} or a {@code ~}.
+     */
     static long scanText(byte[] text, int from, int to) {
         if (from == to) {
             return 0;
         }
         long syntax = text[from] == '/' ? 0 : refusal(Reason.START, from);
         int count = 0;
-        int i = from;
-        while (i < to) {
-            int b = text[i];
-            if (b >= 0) {
-                if (b == '/') {
-                    count++;
-                } else if (b == '~' && syntax == 0
-                        && !(i + 1 < to && (text[i + 1] == '0' || text[i + 1] == '1'))) {
+        boolean judged = false;
+        for (int i = from; i < to; i++) {
+            byte b = text[i];
+            if (b == '/') {
+                count++;
+            } else if (b == '~') {
+                if (syntax == 0 && !(i + 1 < to && (text[i + 1] == '0' || text[i + 1] == '1'))) {
                     syntax = refusal(Reason.ESCAPE, i);
                 }
-                i++;
-            } else {
-                int length = sequence(text, i, to);
-                if (length == 0) {
-                    return refusal(Reason.ENCODING, i);
+            } else if (b < 0 && !judged) {
+                int illFormed = Utf8.read(text, i, to, WELL_FORMED, ILL_FORMED_AT);
+                if (illFormed >= 0) {
+                    return refusal(Reason.ENCODING, illFormed);
                 }
-                i += length;
+                judged = true;
             }
         }
         return syntax != 0 ? syntax : count;
     }
 
     /**
-     * The octets of the well-formed UTF-8 sequence at {@code i}, whose first octet is not ASCII, or 0 where it is not
-     * well-formed: the Unicode Standard's Table 3-7, which refuses overlong forms, encoded surrogates and code points
-     * past U+10FFFF by the range of the second octet.
+     * The octets of the sequence {@code lead} begins, or 0 where no sequence begins with it: with {@link #low} and
+     * {@link #high}, the Unicode Standard's Table 3-7, which refuses overlong forms, encoded surrogates and code points
+     * past U+10FFFF by the range of the second octet. The fragment judges its octets by it one at a time, as each is
+     * decoded from its percent-encoding.
      */
-    private static int sequence(byte[] text, int i, int to) {
-        int lead = text[i] & 0xFF;
-        int length = length(lead);
-        if (length == 0 || to - i < length) {
-            return 0;
-        }
-        int second = text[i + 1] & 0xFF;
-        if (second < low(lead) || second > high(lead)) {
-            return 0;
-        }
-        for (int k = 2; k < length; k++) {
-            int next = text[i + k] & 0xFF;
-            if (next < 0x80 || next > 0xBF) {
-                return 0;
-            }
-        }
-        return length;
-    }
-
-    /** The octets of the sequence {@code lead} begins, or 0 where no sequence begins with it. */
     private static int length(int lead) {
         if (lead < 0xC2) {
             return 0;

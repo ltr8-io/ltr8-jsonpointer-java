@@ -16,6 +16,8 @@
 package io.ltr8.jsonpointer;
 
 import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
+import io.ltr8.unicode.units.Quote;
+import io.ltr8.unicode.units.Utf8;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Optional;
@@ -310,10 +312,10 @@ public final class JsonPointerParser {
     /** The scan of a text of a length this parser takes, and otherwise what is wrong with its length. */
     private long judge(CharSequence text, int from, int to) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
-        if (Utf8Length.isShorterThan(text, from, to, minLength)) {
+        if (Utf8.isShorterThan(text, from, to, minLength)) {
             return TOO_SHORT;
         }
-        if (Utf8Length.isLongerThan(text, from, to, maxLength)) {
+        if (Utf8.isLongerThan(text, from, to, maxLength)) {
             return TOO_LONG;
         }
         return fragment ? PointerScanner.scanFragment(text, from, to) : PointerScanner.scanText(text, from, to);
@@ -402,6 +404,14 @@ public final class JsonPointerParser {
             }
         }
         return new JsonPointer(tokens, null);
+    }
+
+    /**
+     * The quotation of a refused text in a message: of the octets a refusal is handed as {@link Octets}, the text
+     * their UTF-8 decodes to, not the view's characters.
+     */
+    static String quote(CharSequence text, int from, int to) {
+        return text instanceof Octets view ? Quote.of(view.octets, from, to) : Quote.of(text, from, to);
     }
 
     /**

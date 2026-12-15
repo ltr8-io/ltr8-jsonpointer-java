@@ -154,7 +154,7 @@ class PublicSurfaceTest {
     }
 
     @Test
-    void theModuleExportsTheOnePackageAndRequiresNothing() throws Exception {
+    void theModuleExportsTheOnePackageAndRequiresTheBaseAndUnicodeUnitsAlone() throws Exception {
         Path root = Path.of(JsonPointer.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         ModuleDescriptor module;
         try (InputStream in = Files.newInputStream(root.resolve("module-info.class"))) {
@@ -162,8 +162,11 @@ class PublicSurfaceTest {
         }
         assertEquals("io.ltr8.jsonpointer " + Set.of("io.ltr8.jsonpointer"), module.name() + " "
                 + module.exports().stream().map(ModuleDescriptor.Exports::source).collect(Collectors.toSet()));
-        assertEquals(Set.of("java.base"), module.requires().stream().map(ModuleDescriptor.Requires::name)
-                .collect(Collectors.toSet()));
+        assertEquals(Set.of("java.base", "io.ltr8.unicode.units"), module.requires().stream()
+                .map(ModuleDescriptor.Requires::name).collect(Collectors.toSet()));
+        // No type of ltr8-unicode-units is in this surface, so a caller is not handed the module.
+        assertTrue(module.requires().stream().noneMatch(r -> r.modifiers().contains(ModuleDescriptor.Requires.Modifier
+                .TRANSITIVE)));
     }
 
     /** Public, and public all the way out, so that code outside the package can name it. */

@@ -15,7 +15,10 @@ Nothing is released yet.
 ## Requirements
 
 - Java 21 or later: the jar is compiled with `--release 21`.
-- No dependencies.
+- One dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) (`io.ltr8:ltr8-unicode-units`,
+  module `io.ltr8.unicode.units`), which counts a text's UTF-8, judges its code points and quotes a refused text, and
+  none outside the ltr8 libraries. It is not yet released, so neither is this library: until it is, the build compiles
+  it from its source (see [Building](#building)).
 
 The coordinates are `io.ltr8:ltr8-jsonpointer`, and the JPMS module is `io.ltr8.jsonpointer`, exporting the package
 `io.ltr8.jsonpointer`.
@@ -70,6 +73,11 @@ units, over a `CharSequence`, and octets over a `byte[]`:
 | `ENCODING` | not a sequence of code points: a lone surrogate; octets, or a fragment's decoded octets, that are not well-formed UTF-8 | the surrogate, or the first octet of the ill-formed sequence (in the fragment, the character it is written in, a `%` if encoded) |
 | `START` | a non-empty pointer whose first character is not `/` | its first character |
 | `ESCAPE` | a `~` not followed by `0` or `1`, the end included | the `~` (in the fragment, the `%` of a `%7E`) |
+
+A refusal's message quotes the text as every ltr8 library quotes text it refused, by ltr8-unicode-units' quotation:
+in double quotes, its first 40 code points, each control, separator and invisible character escaped, and `...` where
+more follow. Octets are quoted as the text UTF-8 decodes them to, each maximal subpart of an ill-formed sequence one
+U+FFFD. The message holds nothing more of the text.
 
 **An array index** is `0` or digits not led by `0`, of any length, as §4's `array-index` says (`isArrayIndex`). Its
 value (`arrayIndex`) is from 0 to 2<sup>53</sup> - 1, the greatest integer every port of this library holds exactly,
@@ -234,6 +242,10 @@ A token that is not written as it reads is decoded through a buffer the parse dr
 beyond its value, the `StringBuilder` its escape is read through, and the fragment `/c%25d/0` 24, the octets its
 percent-encoding is read into. The empty pointer allocates nothing: it is `JsonPointer.EMPTY`.
 
+A text beyond ASCII is judged with nothing allocated, a surrogate pair and octets of UTF-8 among them, and so is one
+refused for a lone surrogate. Octets that are no UTF-8 are judged by ltr8-unicode-units, which answers the index of
+the ill-formed sequence boxed: a refusal that does not throw allocates 16 bytes where that index is past 127.
+
 The caller's functions, per call and bound once, each measured whole, ranged and over a `StringBuilder`. The fold
 returns the value it is given and the refusal a value it holds, and both capture nothing.
 
@@ -293,10 +305,17 @@ the tokens into the caller's array, at the cost of the array it returns.
 ## Building
 
 ```
+scripts/fetch-units.sh           # fetches ltr8-unicode-units, which the build compiles from its source
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
 ./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-jsonpointer:1.0.0-SNAPSHOT in ~/.m2
 ```
+
+ltr8-unicode-units is not yet released, so the build takes it from its source: `scripts/fetch-units.sh` copies
+[ltr8-unicode-units-java](https://github.com/ltr8-io/ltr8-unicode-units-java) at the commit the file `UNITS_PIN`
+names into `.units/`, from a clone beside this repository, `../ltr8-unicode-units-java`, when it holds that commit,
+and otherwise from GitHub, and Gradle builds it as part of this build. Without it, or at another commit, the build
+stops and says to run the script.
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
 another, run the build with `JAVA_HOME` set to it.

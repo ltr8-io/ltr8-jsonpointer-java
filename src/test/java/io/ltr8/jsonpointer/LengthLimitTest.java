@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.ltr8.unicode.units.Quote;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -77,7 +78,7 @@ class LengthLimitTest {
                     .minLength(min).maxLength(max).build();
             String expected = bytes < min ? "MIN_LENGTH" : bytes > max ? "MAX_LENGTH"
                     : answer(() -> widest[fragment ? 1 : 0].parse(text));
-            String of = Quoting.quote(text) + ", " + bytes + " bytes, min " + min + ", max " + max;
+            String of = Quote.of(text) + ", " + bytes + " bytes, min " + min + ", max " + max;
             assertEquals(expected, answer(() -> parser.parse(text)), of);
             assertEquals(expected.startsWith("read"), parser.tryParse(text).isPresent(), of);
             // beside each end, the other half of a pair the text may begin or end with half of

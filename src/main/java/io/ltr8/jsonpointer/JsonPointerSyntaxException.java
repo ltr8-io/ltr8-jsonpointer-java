@@ -20,7 +20,10 @@ package io.ltr8.jsonpointer;
  * {@link JsonPointerRefusal#throwing()} in any parse given it, when the text is not a JSON Pointer in the form read,
  * and by nothing else. A text of a length the parser does not take is refused first, with a
  * {@link JsonPointerConstraintException}. {@link #reason()} and {@link #index()} say what was wrong and where, and are
- * the same in every port of this library; the message is for reading, and may change.
+ * the same in every port of this library; the message is for reading, and may change. It quotes the text as every
+ * {@code ltr8} library quotes text it refused, by ltr8-unicode-units' quotation: its first 40 code points, octets as
+ * the text UTF-8 decodes them to, each control, separator and invisible character escaped. It holds nothing more of
+ * the text.
  *
  * <p>The text is judged in three layers, and the refusal is the first in text order of the lowest layer that refuses:
  * the fragment's own grammar ({@link Reason#CHARACTER}, {@link Reason#PERCENT}), read only in the fragment form; then
@@ -91,7 +94,7 @@ public final class JsonPointerSyntaxException extends IllegalArgumentException {
     }
 
     private static String message(Reason reason, int index, CharSequence text, int from, int to) {
-        String quoted = " in " + Quoting.quote(text, from, to);
+        String quoted = " in " + JsonPointerParser.quote(text, from, to);
         return switch (reason) {
             case CHARACTER -> "expected a character of a URI fragment at index " + index + quoted;
             case PERCENT -> "expected two hexadecimal digits after '%' at index " + index + quoted;

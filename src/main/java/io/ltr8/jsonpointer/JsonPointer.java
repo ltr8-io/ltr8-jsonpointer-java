@@ -15,6 +15,8 @@
  */
 package io.ltr8.jsonpointer;
 
+import io.ltr8.unicode.units.Utf16;
+import io.ltr8.unicode.units.Utf8;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
@@ -102,15 +104,9 @@ public final class JsonPointer {
     }
 
     private static String checkToken(String token) {
-        Objects.requireNonNull(token, "token");
-        for (int i = 0; i < token.length(); i++) {
-            char c = PointerScanner.charAt(token, i);
-            if (Character.isHighSurrogate(c) && i + 1 < token.length()
-                    && Character.isLowSurrogate(PointerScanner.charAt(token, i + 1))) {
-                i++;
-            } else if (Character.isSurrogate(c)) {
-                throw new IllegalArgumentException("a token holds a lone surrogate at index " + i);
-            }
+        int lone = Utf16.loneSurrogateIndex(Objects.requireNonNull(token, "token"));
+        if (lone >= 0) {
+            throw new IllegalArgumentException("a token holds a lone surrogate at index " + lone);
         }
         return token;
     }
@@ -595,18 +591,11 @@ public final class JsonPointer {
     private long countText() {
         long octets = 0;
         for (String token : tokens) {
-            octets++;
+            octets += 1 + Utf8.length(token);
             for (int i = 0; i < token.length(); i++) {
                 char c = PointerScanner.charAt(token, i);
-                if (c < 0x80) {
-                    octets += c == '~' || c == '/' ? 2 : 1;
-                } else if (c < 0x800) {
-                    octets += 2;
-                } else if (Character.isHighSurrogate(c)) {
-                    octets += 4;
-                    i++;
-                } else {
-                    octets += 3;
+                if (c == '~' || c == '/') {
+                    octets++;
                 }
             }
         }

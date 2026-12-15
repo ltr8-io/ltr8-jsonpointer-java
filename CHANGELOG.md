@@ -5,4 +5,6 @@ port.
 
 ## Unreleased
 
-The first release. It reads and writes the JSON Pointers of RFC 6901.
+The first release. It reads and writes the JSON Pointers of RFC 6901. It depends on
+ltr8-unicode-units, by which it counts a text's UTF-8, judges its code points, and quotes the text
+in a refusal's message.

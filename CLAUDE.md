@@ -1,7 +1,11 @@
 # ltr8-jsonpointer — RFC 6901 JSON Pointer
 
 A Java library, `io.ltr8.jsonpointer`, for the JSON Pointer of RFC 6901. Its runtime dependencies are of the ltr8 family
-alone: it may depend on another ltr8 library, and on nothing outside the family. It has none.
+alone: it may depend on another ltr8 library, and on nothing outside the family. It has one, ltr8-unicode-units
+(`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), not yet released: a text's length in UTF-8, the
+judgement of its code points, a lone surrogate or octets that are no UTF-8, and a refused text's quotation are that
+library's, and this one holds no copy of them. Where the JDK answers one of those questions alike and faster,
+ltr8-unicode-units takes the JDK's answer itself; this library does not go round it.
 
 The library reads a pointer's text (§3) and its URI fragment identifier (§6) to its reference tokens and writes them
 back, and answers §4's rule for a token that indexes an array. It evaluates nothing against a document. What it
@@ -42,6 +46,7 @@ holds the functions over it as its static members.
 ## Build
 
 ```
+scripts/fetch-units.sh           # ltr8-unicode-units at the commit UNITS_PIN names, into .units/
 scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
 ./gradlew test --tests "io.ltr8.jsonpointer.<a test class>"
@@ -56,7 +61,17 @@ and on the latest by running the build under each (`JAVA_HOME`).
 JDKs on the development machine are installed with SDKMAN, one directory a version under
 `~/.sdkman/candidates/java/` (list it for what is there): `JAVA_HOME=~/.sdkman/candidates/java/<version> ./gradlew build`.
 
-The module is `io.ltr8.jsonpointer`, and exports the one package of that name and requires nothing.
+The module is `io.ltr8.jsonpointer`, and exports the one package of that name and requires `io.ltr8.unicode.units`,
+not transitively.
+
+ltr8-unicode-units is built from its source until it is released. `scripts/fetch-units.sh` copies
+ltr8-io/ltr8-unicode-units-java at the commit `UNITS_PIN` names into `.units/`, from the sibling
+`../ltr8-unicode-units-java` when that holds the commit and otherwise from GitHub, and `settings.gradle.kts` includes
+`.units/` as a build, so that `io.ltr8:ltr8-unicode-units:1.0.0-SNAPSHOT` resolves to it. The settings refuse a
+`.units/` that is missing or at another commit, before any task runs. CI runs the script before the build. `.units/`
+is ignored by git and is in no jar. Moving `UNITS_PIN` is a change of its own, with the tests run at the new commit.
+The script, and the settings' lines that include `.units/`, are the same in every ltr8 library that depends on
+ltr8-unicode-units this way: nothing in them names this library.
 
 The tests include the project's conformance suite, which `HubVectorsTest` reads from `.suite/cases/` through
 `HubSuite`: the hub's `conformance/cases/` at the commit `SUITE_PIN` names, whose `README.md` is the contract the
@@ -124,7 +139,10 @@ Run these and report the results; fix what fails.
 
 ## Releasing
 
-A release waits for the owner's word for that version, and it is the one thing here that does. It goes to Maven
+A release waits for the owner's word for that version, and it is the one thing here that does. It waits for
+ltr8-unicode-units' release too: a POM that names a snapshot is no release, so nothing is published to Maven Central
+until ltr8-unicode-units is, and the release's pull request then takes out `UNITS_PIN`, `scripts/fetch-units.sh`,
+the settings' `includeBuild` and CI's fetch, and names the version released. It goes to Maven
 Central as one signed archive, and once published it is permanent. The version released is the project's: every port
 releases it, each by its own steps, under the rules of the hub's `docs/releasing.md`. Only Gradle's own plugins take
 part; the upload is `curl`.
@@ -161,10 +179,10 @@ Each is easy to break silently; the test that holds it is named.
   never handed to a caller's `JsonPointerValue`, and a pointer's array is sized once
   (`CallerFunctionsTest.aRefusedTextIsNeverHandedAToken`).
 - **A text's length is judged before anything else of it**, and is the bytes of its UTF-8, a lone surrogate three.
-  `Utf8Length` answers it as two questions, whether the text is shorter and whether it is longer, neither made from the
+  ltr8-unicode-units' `Utf8.isShorterThan` and `Utf8.isLongerThan` answer it as two questions, neither made from the
   other, and each reads no more of the text than tells: none of a text of up to a third of its limit
   (`LengthLimitTest.everyTextIsHeldToItsUtf8Bytes`, `LengthLimitTest.aTextOfUpToAThirdOfItsLimitIsReadByTheScanAlone`,
-  `Utf8LengthTest`).
+  `LengthLimitTest.aTextIsCountedNoFurtherThanTheLimit`). Over octets the length is their number.
 - **No text of more characters than its limit is read**, so a refusal's cost does not grow with the text
   (`LengthLimitTest.noCharacterIsReadOfATextOfMoreThanTheLimit`).
 - **`JsonPointer`'s reads are those of a `JsonPointerParser` of the defaults**, and the README's table states the
@@ -181,7 +199,11 @@ Each is easy to break silently; the test that holds it is named.
 - **A pointer is a sequence of code points.** A lone surrogate in a `CharSequence` and octets that are not
   well-formed UTF-8 are refused as `ENCODING`, and `of` and `child` refuse a token holding a lone surrogate, so every
   text written is well-formed UTF-8 (`TextParseTest.aLoneSurrogateIsRefusedAtItselfWhereverItIs`,
-  `ValueTest.aTokenMustBeAStringOfCodePoints`).
+  `ValueTest.aTokenMustBeAStringOfCodePoints`). The scan hands the judgement to ltr8-unicode-units at the first
+  surrogate, or the first octet beyond ASCII, and the rest is judged whole from there, so no surrogate or octet after
+  it is a `/` or a `~`. The fragment judges the octets its percent-encodings stand for one at a time, as each is
+  decoded, by the Unicode Standard's Table 3-7 in `PointerScanner`: ltr8-unicode-units judges octets in an array,
+  and a fragment's are not in one (`HubVectorsTest`'s `percent-utf8`, `OracleFuzzTest`).
 - **The fragment is RFC 3986's `fragment` without the `#`**, ASCII alone, and a fragment is written with the fewest
   percent-encodings, in upper case (`FragmentParseTest.theHashIsNotPartOfTheFragment`,
   `FragmentParseTest.theFragmentIsWrittenWithTheFewestEncodingsInUpperCase`).
@@ -198,10 +220,12 @@ Each is easy to break silently; the test that holds it is named.
 - **A character of a text is read by `PointerScanner.charAt`**, never by the sequence's own method, which is an interface
   call in a program that passes sequences of several types, and several times as slow for a `String`
   (`CharacterReadTest`, over the sources).
-- **A refused text is quoted by the rule every ltr8 library shares** (`Quoting`): its first 40 code points, every
-  control, format, separator and surrogate escaped (`RefusedTextQuotingTest`).
-- **The public surface is the one the hub's `docs/surface.md` names**, and nothing else is public
-  (`PublicSurfaceTest`). A member added or renamed is a change at the hub first.
+- **A refusal's message holds nothing of the text but quotations by ltr8-unicode-units' `Quote.of`, each 40 code
+  points at most**: of octets, the text UTF-8 decodes them to, each maximal subpart of an ill-formed sequence one
+  U+FFFD, and not the view of octets a refusal is handed (`RefusedTextQuotingTest`).
+- **The public surface is the one the hub's `docs/surface.md` names**, and nothing else is public, the module
+  requiring `java.base` and `io.ltr8.unicode.units` alone, neither transitively (`PublicSurfaceTest`). A member added
+  or renamed is a change at the hub first.
 - **A parse allocates what the README states**, measured in the interpreter: zero asserted where it is zero, and
   elsewhere a ceiling about a quarter above the figure (`JsonPointerParseAllocationTest`, run by `parseAllocation`).
   The value it is measured against makes each token as the parse does, through the JDK's own decoder where the parse

@@ -53,6 +53,11 @@ class JsonPointerParseAllocationTest {
     private static final byte[] LONG_OCTETS = LONG.getBytes(StandardCharsets.US_ASCII);
     private static final String ENCODED = "/c%25d/0";
     private static final String FRAGMENT_REFUSED = "/foo/%2";
+    private static final String BEYOND_ASCII = "/f\u00E9\u00E9/0\uD83D\uDE00";
+    private static final byte[] BEYOND_ASCII_OCTETS = BEYOND_ASCII.getBytes(StandardCharsets.UTF_8);
+    private static final String LONE = "/f\u00E9\u00E9/0\uD83D";
+    private static final byte[] NO_UTF8_EARLY = "/a\u00E9".getBytes(StandardCharsets.ISO_8859_1);
+    private static final byte[] NO_UTF8_LATE = ("/" + "a".repeat(200) + "\u00E9").getBytes(StandardCharsets.ISO_8859_1);
 
     private static final Supplier<String> FOO = copied("foo");
     private static final Supplier<String> ZERO = copied("0");
@@ -116,6 +121,8 @@ class JsonPointerParseAllocationTest {
                 unheld, 20);
         ledger.none("JsonPointer.isValid", () -> sink = JsonPointer.isValid(TEXT));
         ledger.none("JsonPointer.isValid ranged", () -> sink = JsonPointer.isValid(IN_BUFFER, FROM, TO));
+        ledger.none("JsonPointer.isValid beyond ASCII", () -> sink = JsonPointer.isValid(BEYOND_ASCII));
+        ledger.none("JsonPointer.isValid refused, a lone surrogate", () -> sink = JsonPointer.isValid(LONE));
         ledger.beyondAtMost("JsonPointer.parse \"" + ESCAPED + "\"", () -> sink = JsonPointer.parse(ESCAPED),
                 value(A_B, ZERO, ESCAPED), 60);
         ledger.throwsAtMost("JsonPointer.parse refused \"" + REFUSED + "\"", JsonPointerSyntaxException.class,
@@ -145,6 +152,12 @@ class JsonPointerParseAllocationTest {
                 () -> sink = JsonPointer.tryParse(REFUSED_OCTETS, FROM, REFUSED_TO));
         ledger.none("JsonPointer.isValid byte[] refused",
                 () -> sink = JsonPointer.isValid(REFUSED_OCTETS, FROM, REFUSED_TO));
+        ledger.none("JsonPointer.isValid byte[] beyond ASCII",
+                () -> sink = JsonPointer.isValid(BEYOND_ASCII_OCTETS, 0, BEYOND_ASCII_OCTETS.length));
+        ledger.none("JsonPointer.isValid byte[] refused, no UTF-8 at index 2",
+                () -> sink = JsonPointer.isValid(NO_UTF8_EARLY, 0, NO_UTF8_EARLY.length));
+        ledger.atMost("JsonPointer.isValid byte[] refused, no UTF-8 at index 201",
+                () -> sink = JsonPointer.isValid(NO_UTF8_LATE, 0, NO_UTF8_LATE.length), 20);
     }
 
     @Test
