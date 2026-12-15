@@ -51,14 +51,14 @@ class LengthLimitTest {
         }
     }
 
-    /** The rule with no shortcut: each code point's bytes, a lone surrogate being a code point of three. */
-    private static int bytes(String text) {
-        return text.codePoints().map(c -> c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x1_0000 ? 3 : 4).sum();
+    /** The rule with no shortcut: the code points, a lone surrogate being one. */
+    private static int points(String text) {
+        return (int) text.codePoints().count();
     }
 
     /** Texts of every width of character, pointers and not, under lengths about their own. */
     @Test
-    void everyTextIsHeldToItsUtf8Bytes() {
+    void everyTextIsHeldToItsCodePoints() {
         String[] pieces = {"a", "/", "~0", "~", "%41", "%", "é", "\u07FF", "\u0800", "€", "\uFFFF", PAIR, "\uD83D",
                 "\uDE00"};
         JsonPointerParser[] widest = {JsonPointer.parser().maxLength(8_192).build(),
@@ -71,38 +71,43 @@ class LengthLimitTest {
             }
             String text = written.toString();
             boolean fragment = i % 2 == 0;
-            int bytes = bytes(text);
-            int max = Math.max(0, bytes + random.nextInt(-3, 4));
-            int min = Math.clamp(bytes + random.nextInt(-3, 4), 0, max);
+            int points = points(text);
+            int max = Math.max(0, points + random.nextInt(-3, 4));
+            int min = Math.clamp(points + random.nextInt(-3, 4), 0, max);
             JsonPointerParser parser = (fragment ? JsonPointer.fragmentParser() : JsonPointer.parser())
                     .minLength(min).maxLength(max).build();
-            String expected = bytes < min ? "MIN_LENGTH" : bytes > max ? "MAX_LENGTH"
+            String expected = points < min ? "MIN_LENGTH" : points > max ? "MAX_LENGTH"
                     : answer(() -> widest[fragment ? 1 : 0].parse(text));
-            String of = Quote.of(text) + ", " + bytes + " bytes, min " + min + ", max " + max;
+            String of = Quote.of(text) + ", " + points + " code points, min " + min + ", max " + max;
             assertEquals(expected, answer(() -> parser.parse(text)), of);
             assertEquals(expected.startsWith("read"), parser.tryParse(text).isPresent(), of);
             // beside each end, the other half of a pair the text may begin or end with half of
             String buffer = "\uD83D" + text + "\uDE00";
             assertEquals(expected.startsWith("read"), parser.isValid(buffer, 1, 1 + text.length()), of);
             if (text.codePoints().noneMatch(c -> c >= 0xD800 && c < 0xE000)) {
-                byte[] octets = ("€" + text + "€").getBytes(StandardCharsets.UTF_8);
-                assertEquals(bytes < min || bytes > max ? expected
-                        : answer(() -> widest[fragment ? 1 : 0].parse(octets, 3, 3 + bytes)),
-                        answer(() -> parser.parse(octets, 3, 3 + bytes)), of);
+                byte[] octets = ("\u20AC" + text + "\u20AC").getBytes(StandardCharsets.UTF_8);
+                int end = octets.length - 3;
+                assertEquals(points < min || points > max ? expected
+                        : answer(() -> widest[fragment ? 1 : 0].parse(octets, 3, end)),
+                        answer(() -> parser.parse(octets, 3, end)), of);
             }
         }
     }
 
-    /** A {@code /} and one character repeated, to {@code length}, that counts how much of it was read. */
+    /** A {@code /} and then {@code repeated} over and over, to {@code length}, that counts how much of it was read. */
     private static final class Watched implements CharSequence {
 
         private final int length;
-        private final char repeated;
+        private final String repeated;
         private long read;
 
-        Watched(int length, char repeated) {
+        Watched(int length, String repeated) {
             this.length = length;
             this.repeated = repeated;
+        }
+
+        Watched(int length, char repeated) {
+            this(length, String.valueOf(repeated));
         }
 
         @Override
@@ -113,7 +118,7 @@ class LengthLimitTest {
         @Override
         public char charAt(int index) {
             read++;
-            return index == 0 ? '/' : repeated;
+            return index == 0 ? '/' : repeated.charAt((index - 1) % repeated.length());
         }
 
         @Override
@@ -122,14 +127,15 @@ class LengthLimitTest {
         }
     }
 
+    /** A code point is at most two UTF-16 units, so a text of more than twice the limit is past it, unread. */
     @Test
-    void noCharacterIsReadOfATextOfMoreThanTheLimit() {
-        for (int past : new int[] {1, 1 << 20, Integer.MAX_VALUE - 8_192}) {
-            for (char repeated : new char[] {'/', 'a', '\uD800'}) {
-                Watched text = new Watched(1_024 + past, repeated);
+    void noCharacterIsReadOfATextOfMoreThanTwiceTheLimit() {
+        for (int past : new int[] {1, 1 << 20, Integer.MAX_VALUE - 2 * 8_192}) {
+            for (String repeated : new String[] {"/", "a", "\uD800", "\uD83D\uDE00"}) {
+                Watched text = new Watched(2 * 1_024 + past, repeated);
                 assertFalse(JsonPointer.isValid(text));
                 assertTrue(JsonPointer.tryParse(text).isEmpty());
-                Watched fragment = new Watched(8_192 + past, repeated);
+                Watched fragment = new Watched(2 * 8_192 + past, repeated);
                 assertFalse(JsonPointer.isValidFragment(fragment));
                 assertTrue(JsonPointer.tryParseFragment(fragment).isEmpty());
                 assertEquals(0, text.read + fragment.read);
@@ -137,41 +143,54 @@ class LengthLimitTest {
         }
     }
 
-    /** The scan of a pointer reads the first character twice. Past a third, a text is counted as far as tells. */
+    /**
+     * No text of up to its limit in UTF-16 units is read for the limit: the scan of a pointer reads the first character
+     * twice, and a fragment's each once.
+     */
     @Test
-    void aTextOfUpToAThirdOfItsLimitIsReadByTheScanAlone() {
-        assertEquals(341 + 1, readToTake(false, 341, '€'));
-        assertEquals(2_730, readToTake(true, 2_730, 'a'));
-        assertEquals(1 + 342 + 1, readToTake(false, 342, 'a'));
-        assertEquals(1_024 + 1_024 + 1, readToTake(false, 1_024, 'a'));
+    void aTextOfUpToItsLimitInUnitsIsReadByTheScanAlone() {
+        assertEquals(1_024 + 1, readToTake(false, new Watched(1_024, '\u20AC')));
+        assertEquals(8_192, readToTake(true, new Watched(8_192, 'a')));
     }
 
-    private static long readToTake(boolean fragment, int length, char repeated) {
-        Watched text = new Watched(length, repeated);
+    private static long readToTake(boolean fragment, Watched text) {
         assertTrue(options(fragment).build().isValid(text));
         return text.read;
     }
 
-    /** 1,023 characters and 3,067 bytes: two characters tell. */
+    /**
+     * Between the limit and twice it in units, a text is read as far as tells whether enough of its units are pairs:
+     * 2,048 units need 1,024 pairs, of which the first unit tells there are too few; 1,025 need one, which none of
+     * the first 1,024 begins. 2,047 units under a limit of 1,023 need 1,024 pairs, more than half of them, so none is
+     * read.
+     */
     @Test
-    void aTextIsCountedNoFurtherThanTheLimit() {
-        Watched text = new Watched(1_023, '€');
-        assertFalse(JsonPointer.isValid(text));
-        assertEquals(2, text.read);
+    void aTextIsCountedNoFurtherThanTells() {
+        Watched twice = new Watched(2_048, 'a');
+        assertFalse(JsonPointer.isValid(twice));
+        assertEquals(1, twice.read);
+        Watched past = new Watched(1_025, 'a');
+        assertFalse(JsonPointer.isValid(past));
+        assertEquals(1_024, past.read);
+        Watched pairs = new Watched(2_047, "\uD83D\uDE00");
+        assertFalse(JsonPointer.parser().maxLength(1_023).build().isValid(pairs));
+        assertEquals(0, pairs.read);
+        Watched within = new Watched(1_025, "\uD83D\uDE00");
+        assertTrue(JsonPointer.isValid(within));
     }
 
     @Test
     void aRefusalStatesTheLimitInForceAndQuotesTheRange() {
         JsonPointerParser parser = JsonPointer.parser().minLength(3).maxLength(5).build();
-        assertEquals("\"/abcde\" is longer than maxLength, 5 UTF-8 bytes", message(() -> parser.parse("/abcde")));
-        assertEquals("\"/a\" is shorter than minLength, 3 UTF-8 bytes", message(() -> parser.parse("xx/abcde", 2, 4)));
-        assertEquals("\"/€€\" is longer than maxLength, 5 UTF-8 bytes", message(() -> parser.parse("/€€")));
+        assertEquals("\"/abcde\" is longer than maxLength, 5 code points", message(() -> parser.parse("/abcde")));
+        assertEquals("\"/a\" is shorter than minLength, 3 code points", message(() -> parser.parse("xx/abcde", 2, 4)));
+        assertEquals("\"/\u20AC\" is shorter than minLength, 3 code points", message(() -> parser.parse("/\u20AC")));
         byte[] octets = "xx/abcde".getBytes(StandardCharsets.US_ASCII);
-        assertEquals("\"/abcde\" is longer than maxLength, 5 UTF-8 bytes", message(() -> parser.parse(octets, 2, 8)));
+        assertEquals("\"/abcde\" is longer than maxLength, 5 code points", message(() -> parser.parse(octets, 2, 8)));
         String past = "a".repeat(1_025);
-        assertEquals("\"" + "a".repeat(40) + "...\" is longer than maxLength, 1024 UTF-8 bytes",
+        assertEquals("\"" + "a".repeat(40) + "...\" is longer than maxLength, 1024 code points",
                 message(() -> JsonPointer.parse(past)));
-        assertEquals("\"" + "a".repeat(40) + "...\" is longer than maxLength, 8192 UTF-8 bytes",
+        assertEquals("\"" + "a".repeat(40) + "...\" is longer than maxLength, 8192 code points",
                 message(() -> JsonPointer.parseFragment(past.repeat(8))));
     }
 
@@ -264,7 +283,7 @@ class LengthLimitTest {
         String readme = Files.readString(Path.of("README.md"));
         assertTrue(readme.contains("JsonPointerParser longer = JsonPointer.parser().maxLength(4_096).build();"));
         assertTrue(readme.contains("JsonPointer deep = longer.parse(\"/definitions\".repeat(100)); "));
-        assertTrue(readme.contains("// 1,200 bytes, which JsonPointer.parse refuses"));
+        assertTrue(readme.contains("// 1,200 code points, which JsonPointer.parse refuses"));
         String text = "/definitions".repeat(100);
         assertEquals(1_200, text.length());
         assertEquals(100, JsonPointer.parser().maxLength(4_096).build().parse(text).size());

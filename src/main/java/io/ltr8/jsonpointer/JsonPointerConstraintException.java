@@ -28,7 +28,7 @@ public final class JsonPointerConstraintException extends IllegalArgumentExcepti
 
     private static final long serialVersionUID = 1L;
 
-    /** The option that refused a text for its length, which is counted in UTF-8 bytes. */
+    /** The option that refused a text for its length, which is counted in code points. */
     public enum Constraint {
 
         /** The text is shorter than the parser's {@code minLength}. */
@@ -44,7 +44,7 @@ public final class JsonPointerConstraintException extends IllegalArgumentExcepti
         super(JsonPointerParser.quote(text, from, to) + switch (constraint) {
             case MIN_LENGTH -> " is shorter than minLength, ";
             case MAX_LENGTH -> " is longer than maxLength, ";
-        } + limit + " UTF-8 bytes");
+        } + limit + " code points");
         this.constraint = constraint;
     }
 

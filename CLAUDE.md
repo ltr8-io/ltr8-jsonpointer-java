@@ -178,13 +178,15 @@ Each is easy to break silently; the test that holds it is named.
 - **The whole text is judged before any token is walked.** `PointerScanner` makes two passes, so a refused text is
   never handed to a caller's `JsonPointerValue`, and a pointer's array is sized once
   (`CallerFunctionsTest.aRefusedTextIsNeverHandedAToken`).
-- **A text's length is judged before anything else of it**, and is the bytes of its UTF-8, a lone surrogate three.
-  ltr8-unicode-units' `Utf8.isShorterThan` and `Utf8.isLongerThan` answer it as two questions, neither made from the
-  other, and each reads no more of the text than tells: none of a text of up to a third of its limit
-  (`LengthLimitTest.everyTextIsHeldToItsUtf8Bytes`, `LengthLimitTest.aTextOfUpToAThirdOfItsLimitIsReadByTheScanAlone`,
-  `LengthLimitTest.aTextIsCountedNoFurtherThanTheLimit`). Over octets the length is their number.
-- **No text of more characters than its limit is read**, so a refusal's cost does not grow with the text
-  (`LengthLimitTest.noCharacterIsReadOfATextOfMoreThanTheLimit`).
+- **A text's length is judged before anything else of it**, and is its code points, a lone surrogate one; of octets,
+  the code points they decode to, each maximal subpart of an ill-formed sequence one. Every limit is the library's
+  own, so none is counted in octets. ltr8-unicode-units' `CodePoints.isShorterThan` and `CodePoints.isLongerThan`
+  answer it as two questions, neither made from the other, and each reads no more of the text than tells: none of a
+  text of up to its limit in units (`LengthLimitTest.everyTextIsHeldToItsCodePoints`,
+  `LengthLimitTest.aTextOfUpToItsLimitInUnitsIsReadByTheScanAlone`, `LengthLimitTest.aTextIsCountedNoFurtherThanTells`,
+  `HubVectorsTest`'s `choice-length-limit`).
+- **No text of more than twice its limit in UTF-16 units, or four times in octets, is read**, so a refusal's cost
+  does not grow with the text (`LengthLimitTest.noCharacterIsReadOfATextOfMoreThanTwiceTheLimit`).
 - **`JsonPointer`'s reads are those of a `JsonPointerParser` of the defaults**, and the README's table states the
   defaults and the greatest limits (`HubVectorsTest`, `LengthLimitTest.theReadmeStatesTheLimits`).
 - **The refusal is the first in text order of the lowest layer that refuses**: the fragment's grammar (`CHARACTER`,

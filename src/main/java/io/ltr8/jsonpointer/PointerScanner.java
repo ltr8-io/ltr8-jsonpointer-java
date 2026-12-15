@@ -140,15 +140,15 @@ final class PointerScanner {
         int count = 0;
         boolean judged = false;
         for (int i = from; i < to; i++) {
-            byte b = text[i];
-            if (b == '/') {
-                count++;
-            } else if (b == '~') {
-                if (syntax == 0 && !(i + 1 < to && (text[i + 1] == '0' || text[i + 1] == '1'))) {
+            int b = text[i];
+            if (b >= 0) {
+                if (b == '/') {
+                    count++;
+                } else if (b == '~' && syntax == 0 && !(i + 1 < to && (text[i + 1] == '0' || text[i + 1] == '1'))) {
                     syntax = refusal(Reason.ESCAPE, i);
                 }
-            } else if (b < 0 && !judged) {
-                int illFormed = Utf8.read(text, i, to, WELL_FORMED, ILL_FORMED_AT);
+            } else if (!judged) {
+                int illFormed = illFormed(text, i, to);
                 if (illFormed >= 0) {
                     return refusal(Reason.ENCODING, illFormed);
                 }
@@ -156,6 +156,10 @@ final class PointerScanner {
             }
         }
         return syntax != 0 ? syntax : count;
+    }
+
+    private static int illFormed(byte[] text, int from, int to) {
+        return Utf8.read(text, from, to, WELL_FORMED, ILL_FORMED_AT);
     }
 
     /**

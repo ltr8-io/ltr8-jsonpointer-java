@@ -66,7 +66,7 @@ class RefusedTextQuotingTest {
                 syntax(() -> JsonPointer.parse(accented, 0, accented.length)));
         assertEquals("expected a character of a URI fragment at index 2 in \"/aé~2\"",
                 syntax(() -> JsonPointer.parseFragment(accented, 0, accented.length)));
-        assertEquals("\"/aé~2\" is longer than maxLength, 2 UTF-8 bytes",
+        assertEquals("\"/aé~2\" is longer than maxLength, 2 code points",
                 length(() -> JsonPointer.parser().maxLength(2).build().parse(accented, 0, accented.length)));
         // E2 82 is a character cut short, one maximal subpart and one U+FFFD; 80 80 is two.
         byte[] cut = {'/', 'a', (byte) 0xE2, (byte) 0x82, '/', (byte) 0x80, (byte) 0x80};
@@ -112,7 +112,7 @@ class RefusedTextQuotingTest {
     @Test
     void aLongRefusedTextIsQuotedToItsBound() {
         String message = length(() -> JsonPointer.parse("\u0007" + "a".repeat(1 << 20)));
-        assertEquals("\"\\u0007" + "a".repeat(39) + "...\" is longer than maxLength, 1024 UTF-8 bytes", message);
+        assertEquals("\"\\u0007" + "a".repeat(39) + "...\" is longer than maxLength, 1024 code points", message);
     }
 
     private static String syntax(Executable parse) {
