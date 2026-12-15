@@ -228,9 +228,12 @@ Each is easy to break silently; the test that holds it is named.
 - **The public surface is the one the hub's `docs/surface.md` names**, and nothing else is public, the module
   requiring `java.base` and `io.ltr8.unicode.units` alone, neither transitively (`PublicSurfaceTest`). A member added
   or renamed is a change at the hub first.
-- **A parse allocates what the README states**, measured in the interpreter: zero asserted where it is zero, and
-  elsewhere a ceiling about a quarter above the figure (`JsonPointerParseAllocationTest`, run by `parseAllocation`).
-  The value it is measured against makes each token as the parse does, through the JDK's own decoder where the parse
-  uses it, whose allocation differs between JDK versions.
+- **A parse allocates what the README states**, measured in the interpreter, each figure exactly
+  (`JsonPointerParseAllocationTest`, run by `parseAllocation`). The value it is measured against makes each token as
+  the parse does, through the JDK's own decoder where the parse uses it, whose allocation differs between JDK
+  versions, so that it cancels. The figures are of one object layout, which `parseAllocation` sets, since JDK 27's
+  default differs (24 takes the flag only with experimental options unlocked), and a thrown refusal's of a stack made
+  up to a fixed depth, since the runner's is not. A refusal's message is built by concatenation, never
+  `String.format`, whose `Formatter` allocates differently on each JDK.
 - **Every case of the hub's suite, at the commit `SUITE_PIN` names, holds through every entry point**, none skipped,
   and the port declares it lacks no capability, as the hub's `docs/differences.md` says (`HubVectorsTest`).

@@ -221,7 +221,7 @@ allocates and drops: its bytes less those of the `JsonPointer` (24), its array o
 `String`s (48 each), 144 in all, built directly. A `tryParse`'s `Optional` (16 bytes) is counted beyond the value.
 For a form that returns a `boolean`, the figure is everything it allocates. A thrown refusal is the exception, its
 message and its stack trace, most of it the stack trace, which grows with the caller's stack: these were measured
-with the parse called from a frame 93 deep.
+with the parse called from a frame 103 deep.
 
 A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 3,096.
 
@@ -262,14 +262,14 @@ What is written into the caller's buffer allocates nothing: `writeText` and `wri
 `arrayIndex` and the `text()` a pointer holds.
 
 Measured on JDK 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and without compact
-object headers, **in the interpreter** (`-Xint`). The interpreter allocates exactly what the bytecode does, the same
-on every run; compiled code only allocates less, because C2's escape analysis removes an object, such as the
-`Optional` a `tryParse` returns, at some call sites and not at others. So each figure is the most a call allocates.
-On JDK 26 and later the JDK's decoder, through which a token read from octets or from a fragment's percent-encoding
-is made, allocates a `String` of its own and drops it, 24 bytes a token; the figures count it as the value's.
+object headers, which is the default to JDK 26 and which `parseAllocation` sets on later JDKs, **in the interpreter**
+(`-Xint`). Every figure is the same on JDK 21, 24, 25 and 26. The interpreter allocates exactly what the bytecode does,
+the same on every run; compiled code only allocates less, because C2's escape analysis removes an object, such as the
+`Optional` a `tryParse` returns, at some call sites and not at others. So each figure is the most a call allocates. On
+JDK 26 and later the JDK's decoder, through which a token read from octets or from a fragment's percent-encoding is
+made, allocates a `String` of its own and drops it, 24 bytes a token; the figures count it as the value's.
 
-`JsonPointerParseAllocationTest` holds every figure, asserting zero where it is zero and otherwise a ceiling about a
-quarter above it. `./gradlew parseAllocation` runs it, and `test` runs it.
+`JsonPointerParseAllocationTest` holds every figure exactly. `./gradlew parseAllocation` runs it, and `test` runs it.
 
 ## Speed
 
