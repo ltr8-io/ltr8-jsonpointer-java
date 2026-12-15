@@ -15,6 +15,7 @@
  */
 package io.ltr8.jsonpointer;
 
+import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
 
 /**
@@ -30,6 +31,11 @@ final class ThrowingRefusal implements JsonPointerRefusal<Object> {
 
     @Override
     public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-        throw new JsonPointerSyntaxException(reason, index, text, from, to);
+        throw new JsonPointerSyntaxException(reason, index);
+    }
+
+    @Override
+    public Object length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+        throw new JsonPointerConstraintException(constraint, limit);
     }
 }

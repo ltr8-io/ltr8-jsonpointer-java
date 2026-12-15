@@ -2,9 +2,9 @@
 
 A Java library, `io.ltr8.jsonpointer`, for the JSON Pointer of RFC 6901. Its runtime dependencies are of the ltr8 family
 alone: it may depend on another ltr8 library, and on nothing outside the family. It has one, ltr8-unicode-units
-(`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), at 1.0.0: a text's length in UTF-8, the
-judgement of its code points, a lone surrogate or octets that are no UTF-8, and a refused text's quotation are that
-library's, and this one holds no copy of them. Where the JDK answers one of those questions alike and faster,
+(`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), at 1.0.0: a text's length in UTF-8 and the
+judgement of its code points, a lone surrogate or octets that are no UTF-8, are that library's, and this one holds no
+copy of them. Where the JDK answers one of those questions alike and faster,
 ltr8-unicode-units takes the JDK's answer itself; this library does not go round it.
 
 The library reads a pointer's text (§3) and its URI fragment identifier (§6) to its reference tokens and writes them
@@ -209,9 +209,13 @@ Each is easy to break silently; the test that holds it is named.
 - **A character of a text is read by `PointerScanner.charAt`**, never by the sequence's own method, which is an interface
   call in a program that passes sequences of several types, and several times as slow for a `String`
   (`CharacterReadTest`, over the sources).
-- **A refusal's message holds nothing of the text but quotations by ltr8-unicode-units' `Quote.of`, each 40 code
-  points at most**: of octets, the text UTF-8 decodes them to, each maximal subpart of an ill-formed sequence one
-  U+FFFD, and not the view of octets a refusal is handed (`RefusedTextQuotingTest`).
+- **A refusal holds nothing of the text** (ltr8-io/ltr8-io-standards#64): no message, field, accessor or cause holds a
+  character or octet of it or a value made from it, so that it is safe to log; a message states the reason and the
+  index, or the limit. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path: a new path
+  is a new row.
+- **No method of `JsonPointerRefusal` has a default**: one that threw would compile as a lambda and then throw at a
+  text past the default length limit. `JsonPointerRefusal.of` takes one lambda a kind. `PublicSurfaceTest` and
+  `CallerFunctionsTest.aRefusalOfLambdasNeverThrowsForALongText`.
 - **The public surface is the one the hub's `docs/surface.md` names**, and nothing else is public, the module
   requiring `java.base` and `io.ltr8.unicode.units` alone, neither transitively (`PublicSurfaceTest`). A member added
   or renamed is a change at the hub first.

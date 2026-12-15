@@ -20,10 +20,9 @@ package io.ltr8.jsonpointer;
  * {@link JsonPointerRefusal#throwing()} in any parse given it, when the text is not a JSON Pointer in the form read,
  * and by nothing else. A text of a length the parser does not take is refused first, with a
  * {@link JsonPointerConstraintException}. {@link #reason()} and {@link #index()} say what was wrong and where, and are
- * the same in every port of this library; the message is for reading, and may change. It quotes the text as every
- * {@code ltr8} library quotes text it refused, by ltr8-unicode-units' quotation: its first 40 code points, octets as
- * the text UTF-8 decodes them to, each control, separator and invisible character escaped. It holds nothing more of
- * the text.
+ * the same in every port of this library; the message is for reading, and may change. The exception holds nothing of
+ * the text, no character or octet of it and nothing made from it, so that it is safe to log: its message states the
+ * reason and the index. A caller who shows its text quotes it itself, with ltr8-unicode-units' {@code Quote}.
  *
  * <p>The text is judged in three layers, and the refusal is the first in text order of the lowest layer that refuses:
  * the fragment's own grammar ({@link Reason#CHARACTER}, {@link Reason#PERCENT}), read only in the fragment form; then
@@ -80,8 +79,8 @@ public final class JsonPointerSyntaxException extends IllegalArgumentException {
     private final Reason reason;
     private final int index;
 
-    JsonPointerSyntaxException(Reason reason, int index, CharSequence text, int from, int to) {
-        super(message(reason, index, text, from, to));
+    JsonPointerSyntaxException(Reason reason, int index) {
+        super(message(reason, index));
         this.reason = reason;
         this.index = index;
     }
@@ -96,14 +95,13 @@ public final class JsonPointerSyntaxException extends IllegalArgumentException {
         return index;
     }
 
-    private static String message(Reason reason, int index, CharSequence text, int from, int to) {
-        String quoted = " in " + JsonPointerParser.quote(text, from, to);
+    private static String message(Reason reason, int index) {
         return switch (reason) {
-            case CHARACTER -> "expected a character of a URI fragment at index " + index + quoted;
-            case PERCENT -> "expected two hexadecimal digits after '%' at index " + index + quoted;
-            case ENCODING -> "expected a Unicode character at index " + index + quoted;
-            case START -> "expected '/' at index " + index + quoted;
-            case ESCAPE -> "expected '0' or '1' after '~' at index " + index + quoted;
+            case CHARACTER -> "expected a character of a URI fragment at index " + index;
+            case PERCENT -> "expected two hexadecimal digits after '%' at index " + index;
+            case ENCODING -> "expected a Unicode character at index " + index;
+            case START -> "expected '/' at index " + index;
+            case ESCAPE -> "expected '0' or '1' after '~' at index " + index;
         };
     }
 }

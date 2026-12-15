@@ -185,25 +185,17 @@ class TextParseTest {
     }
 
     @Test
-    void theMessageQuotesTheTextWithItsControlsEscaped() {
-        JsonPointerSyntaxException refused = assertThrows(JsonPointerSyntaxException.class,
-                () -> JsonPointer.parse("/a~\n"));
-        assertEquals("expected '0' or '1' after '~' at index 2 in \"/a~\\u000A\"", refused.getMessage());
-    }
-
-    @Test
-    void eachReasonsMessageSaysWhatWasExpectedAndQuotesTheRangeAlone() {
-        assertEquals("expected '/' at index 2 in \"a/b\"", message(() -> JsonPointer.parse("xxa/b/c", 2, 5)));
-        assertEquals("expected '0' or '1' after '~' at index 4 in \"/a~2\"",
-                message(() -> JsonPointer.parse("xx/a~2/c", 2, 6)));
-        assertEquals("expected a Unicode character at index 3 in \"/\\uD800\"",
+    void eachReasonsMessageSaysWhatWasExpectedAndWhere() {
+        assertEquals("expected '/' at index 2", message(() -> JsonPointer.parse("xxa/b/c", 2, 5)));
+        assertEquals("expected '0' or '1' after '~' at index 4", message(() -> JsonPointer.parse("xx/a~2/c", 2, 6)));
+        assertEquals("expected a Unicode character at index 3",
                 message(() -> JsonPointer.parse("xx/\uD800\uDC00", 2, 4)));
-        assertEquals("expected two hexadecimal digits after '%' at index 4 in \"/a%4\"",
+        assertEquals("expected two hexadecimal digits after '%' at index 4",
                 message(() -> JsonPointer.parseFragment("xx/a%41/c", 2, 6)));
-        assertEquals("expected a character of a URI fragment at index 2 in \"#/a\"",
+        assertEquals("expected a character of a URI fragment at index 2",
                 message(() -> JsonPointer.parseFragment("xx#/a/c", 2, 5)));
         byte[] octets = "xxa/b/c".getBytes(StandardCharsets.US_ASCII);
-        assertEquals("expected '/' at index 2 in \"a/b\"", message(() -> JsonPointer.parse(octets, 2, 5)));
+        assertEquals("expected '/' at index 2", message(() -> JsonPointer.parse(octets, 2, 5)));
     }
 
     private static String message(Executable parse) {

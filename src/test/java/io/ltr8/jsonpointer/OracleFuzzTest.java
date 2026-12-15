@@ -193,8 +193,9 @@ class OracleFuzzTest {
         tokens.add(token.subSequence(from, to).toString());
         return tokens;
     };
-    private static final JsonPointerRefusal<List<String>> REFUSED = (text, from, to, reason, index) ->
-            List.of("refused", reason.name(), Integer.toString(index));
+    private static final JsonPointerRefusal<List<String>> REFUSED = JsonPointerRefusal.of(
+            (text, from, to, reason, index) -> List.of("refused", reason.name(), Integer.toString(index)),
+            (text, from, to, constraint, limit) -> List.of("refused", constraint.name()));
 
     static List<String> folded(Verdict verdict) {
         return verdict.tokens() != null ? verdict.tokens()

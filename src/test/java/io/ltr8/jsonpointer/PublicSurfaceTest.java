@@ -59,7 +59,8 @@ class PublicSurfaceTest {
         }
         assertEquals(Set.of("JsonPointer", "JsonPointerSyntaxException", "JsonPointerSyntaxException$Reason",
                 "JsonPointerConstraintException", "JsonPointerConstraintException$Constraint", "JsonPointerParser",
-                "JsonPointerParser$Builder", "JsonPointerValue", "JsonPointerRefusal", "JsonPointerReader"), exported);
+                "JsonPointerParser$Builder", "JsonPointerValue", "JsonPointerRefusal", "JsonPointerRefusal$SyntaxFunction",
+                "JsonPointerRefusal$LengthFunction", "JsonPointerReader"), exported);
     }
 
     @Test
@@ -107,9 +108,18 @@ class PublicSurfaceTest {
         assertEquals(Set.of("token(Object,CharSequence,int,int)"), publicMembers(JsonPointerValue.class));
         assertTrue(JsonPointerValue.class.isAnnotationPresent(FunctionalInterface.class));
         assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)",
-                "length(CharSequence,int,int,Constraint,int)", "throwing()"),
+                "length(CharSequence,int,int,Constraint,int)", "of(SyntaxFunction,LengthFunction)", "throwing()"),
                 publicMembers(JsonPointerRefusal.class));
-        assertTrue(JsonPointerRefusal.class.isAnnotationPresent(FunctionalInterface.class));
+        assertFalse(JsonPointerRefusal.class.isAnnotationPresent(FunctionalInterface.class));
+        for (Method method : JsonPointerRefusal.class.getDeclaredMethods()) {
+            assertFalse(method.isDefault(), method::toString);
+        }
+        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)"),
+                publicMembers(JsonPointerRefusal.SyntaxFunction.class));
+        assertEquals(Set.of("length(CharSequence,int,int,Constraint,int)"),
+                publicMembers(JsonPointerRefusal.LengthFunction.class));
+        assertTrue(JsonPointerRefusal.SyntaxFunction.class.isAnnotationPresent(FunctionalInterface.class));
+        assertTrue(JsonPointerRefusal.LengthFunction.class.isAnnotationPresent(FunctionalInterface.class));
         assertEquals(Set.of("read(CharSequence,Object)", "read(CharSequence,int,int,Object)",
                 "read(byte[],int,int,Object)"), publicMembers(JsonPointerReader.class));
     }

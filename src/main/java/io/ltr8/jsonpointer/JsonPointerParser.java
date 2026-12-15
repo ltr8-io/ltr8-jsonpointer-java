@@ -17,7 +17,6 @@ package io.ltr8.jsonpointer;
 
 import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
 import io.ltr8.unicode.units.CodePoints;
-import io.ltr8.unicode.units.Quote;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Optional;
@@ -404,14 +403,6 @@ public final class JsonPointerParser {
             }
         }
         return new JsonPointer(tokens, null);
-    }
-
-    /**
-     * The quotation of a refused text in a message: of the octets a refusal is handed as {@link Octets}, the text
-     * their UTF-8 decodes to, not the view's characters.
-     */
-    static String quote(CharSequence text, int from, int to) {
-        return text instanceof Octets view ? Quote.of(view.octets, from, to) : Quote.of(text, from, to);
     }
 
     /**
