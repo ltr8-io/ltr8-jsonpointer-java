@@ -27,7 +27,10 @@ public final class JsonPointerConstraintException extends IllegalArgumentExcepti
 
     private static final long serialVersionUID = 1L;
 
-    /** The option that refused a text for its length, which is counted in UTF-8 bytes. */
+    /**
+     * The option that refused a text for its length, which is counted in UTF-8 bytes. A minor
+     * version may add a constraint; a caller that matches every constraint keeps a default arm.
+     */
     public enum Constraint {
 
         /** The text is shorter than the parser's {@code minLength}. */
