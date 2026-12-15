@@ -71,6 +71,8 @@ units, over a `CharSequence`, and octets over a `byte[]`:
 | `START` | a non-empty pointer whose first character is not `/` | its first character |
 | `ESCAPE` | a `~` not followed by `0` or `1`, the end included | the `~` (in the fragment, the `%` of a `%7E`) |
 
+A minor version may add a reason; a caller that matches every reason keeps a default arm.
+
 **An array index** is `0` or digits not led by `0`, of any length, as §4's `array-index` says (`isArrayIndex`). Its
 value (`arrayIndex`) is from 0 to 2<sup>53</sup> - 1, the greatest integer every port of this library holds exactly,
 JavaScript's included; past it, and for a token that is not an index, the value is -1. `isAfterLast` is the token
@@ -94,6 +96,7 @@ refused with none read, and no other has more to read than the limit, so the cos
 refusal is a `JsonPointerConstraintException` and no `JsonPointerSyntaxException`; both are an
 `IllegalArgumentException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH` where a caller has set
 a `minLength`, and its message states the limit, as `is longer than maxLength, 1024 UTF-8 bytes`.
+A minor version may add a constraint; a caller that matches every constraint keeps a default arm.
 
 **To tell a text too long from one that is no pointer** where `tryParse` is empty or `isValid` false, `parse` the text
 and catch the one exception or the other, or give a read a `JsonPointerRefusal`
