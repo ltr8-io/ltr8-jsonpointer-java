@@ -17,15 +17,17 @@ package io.ltr8.jsonpointer;
 
 import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
+import java.util.Objects;
 
 /**
  * Answers a parse's refusal, given as arguments and not as an exception: what a parse calls in place of throwing, so
  * that the caller decides what a refusal is. It returns the parse's result or throws: the caller's own exception, or
  * a value the caller reads as refused. What it returns is not judged again.
  *
- * <p>Its one function to write is {@link #syntax}, of a text that is no pointer. A text of a length the parser does not
- * take goes to {@link #length}, which throws unless it is overridden. Every parser has a limit on a text's length, so a
- * caller that must not be thrown at overrides it.
+ * <p>It answers a text that is no pointer at {@link #syntax}, and a text of a length the parser does not take at
+ * {@link #length}. Both are the caller's to answer, and neither throws unless the caller's does: every parser has a
+ * limit on a text's length, so a refusal that answered only {@code syntax} would be thrown at for a long text.
+ * {@link #of} makes a refusal of two lambdas, one a kind.
  *
  * <p>It receives the sequence and the range the parse was given, so that a function capturing nothing serves every
  * call, and a refusal it handles allocates nothing over a {@link CharSequence}. Over octets it is handed them as a
@@ -34,7 +36,6 @@ import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
  *
  * @param <T> the value the parse returns
  */
-@FunctionalInterface
 public interface JsonPointerRefusal<T> {
 
     /**
@@ -52,10 +53,30 @@ public interface JsonPointerRefusal<T> {
      *
      * @param limit the parser's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in code points
      * @return the parse's result
-     * @throws JsonPointerConstraintException unless overridden, as {@link JsonPointer#parse(CharSequence)} throws it
      */
-    default T length(CharSequence text, int from, int to, Constraint constraint, int limit) {
-        throw new JsonPointerConstraintException(constraint, limit, text, from, to);
+    T length(CharSequence text, int from, int to, Constraint constraint, int limit);
+
+    /**
+     * The refusal that answers each kind by its own function: {@code syntax} a text that is no pointer, and
+     * {@code length} a text of a length the parser does not take.
+     *
+     * @throws NullPointerException if a function is null
+     */
+    static <T> JsonPointerRefusal<T> of(SyntaxFunction<T> syntax, LengthFunction<T> length) {
+        Objects.requireNonNull(syntax, "syntax");
+        Objects.requireNonNull(length, "length");
+        return new JsonPointerRefusal<>() {
+
+            @Override
+            public T syntax(CharSequence text, int from, int to, Reason reason, int index) {
+                return syntax.syntax(text, from, to, reason, index);
+            }
+
+            @Override
+            public T length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+                return length.length(text, from, to, constraint, limit);
+            }
+        };
     }
 
     /**
@@ -66,5 +87,21 @@ public interface JsonPointerRefusal<T> {
     @SuppressWarnings("unchecked")
     static <T> JsonPointerRefusal<T> throwing() {
         return (JsonPointerRefusal<T>) ThrowingRefusal.INSTANCE;
+    }
+
+    /** {@link JsonPointerRefusal#syntax}, as a function of its own for {@link #of}. */
+    @FunctionalInterface
+    interface SyntaxFunction<T> {
+
+        /** As {@link JsonPointerRefusal#syntax}. */
+        T syntax(CharSequence text, int from, int to, Reason reason, int index);
+    }
+
+    /** {@link JsonPointerRefusal#length}, as a function of its own for {@link #of}. */
+    @FunctionalInterface
+    interface LengthFunction<T> {
+
+        /** As {@link JsonPointerRefusal#length}. */
+        T length(CharSequence text, int from, int to, Constraint constraint, int limit);
     }
 }

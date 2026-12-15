@@ -16,8 +16,8 @@ Nothing is released yet.
 
 - Java 21 or later: the jar is compiled with `--release 21`.
 - One dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) 1.0.0
-  (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), which counts a text's code points, judges them and
-  quotes a refused text, and none outside the ltr8 libraries.
+  (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), which counts a text's code points and judges them,
+  and none outside the ltr8 libraries.
 
 The coordinates are `io.ltr8:ltr8-jsonpointer`, and the JPMS module is `io.ltr8.jsonpointer`, exporting the package
 `io.ltr8.jsonpointer`.
@@ -75,10 +75,10 @@ units, over a `CharSequence`, and octets over a `byte[]`:
 
 A minor version may add a reason; a caller that matches every reason keeps a default arm.
 
-A refusal's message quotes the text as every ltr8 library quotes text it refused, by ltr8-unicode-units' quotation:
-in double quotes, its first 40 code points, each control, separator and invisible character escaped, and `...` where
-more follow. Octets are quoted as the text UTF-8 decodes them to, each maximal subpart of an ill-formed sequence one
-U+FFFD. The message holds nothing more of the text.
+A refusal holds nothing of the text, and is safe to log: no character or octet of it and nothing made from it, in its
+message, its accessors or a cause, of which it has none. Its message states the reason and the index, as
+`expected '0' or '1' after '~' at index 4`, or the limit. A caller who wants to show the text quotes it itself, with
+ltr8-unicode-units' `Quote.of`.
 
 **An array index** is `0` or digits not led by `0`, of any length, as §4's `array-index` says (`isArrayIndex`). Its
 value (`arrayIndex`) is from 0 to 2<sup>53</sup> - 1, the greatest integer every port of this library holds exactly,
@@ -104,7 +104,7 @@ octets, so a limit of n code points reads at most 2n `char`s or 4n octets: a tex
 and one of n or fewer is within the limit with none read, so the cost does not grow with the text. The
 refusal is a `JsonPointerConstraintException` and no `JsonPointerSyntaxException`; both are an
 `IllegalArgumentException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH` where a caller has set
-a `minLength`, and its message states the limit, as `is longer than maxLength, 1024 code points`.
+a `minLength`, and its message states the limit, as `the text is longer than maxLength, 1024 code points`.
 A minor version may add a constraint; a caller that matches every constraint keeps a default arm.
 
 **To tell a text too long from one that is no pointer** where `tryParse` is empty or `isValid` false, `parse` the text
@@ -172,21 +172,14 @@ result or throws; what it returns is not judged again. `parse(text)` builds a `J
 `JsonPointerRefusal.throwing()` does.
 
 A text past [the limit on its length](#the-limit-on-a-texts-length) goes to the refusal's `length`, with the constraint and
-the limit. It throws a `JsonPointerConstraintException` unless it is overridden, so a refusal written as a lambda, as
-below, answers a text that is no pointer and throws for one too long. A caller that must not be thrown at writes both:
+the limit. Both methods are the caller's to answer, and neither throws unless the caller's does: every parser has a
+limit, so a refusal that answered only `syntax` would be thrown at for a long text.
+`JsonPointerRefusal.of(syntax, length)` makes one of two lambdas:
 
 ```java
-JsonPointerRefusal<Object> none = new JsonPointerRefusal<>() {
-    @Override
-    public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-        return null;
-    }
-
-    @Override
-    public Object length(CharSequence text, int from, int to, Constraint constraint, int limit) {
-        return null;
-    }
-};
+JsonPointerRefusal<Object> none = JsonPointerRefusal.of(
+        (text, from, to, reason, index) -> null,
+        (text, from, to, constraint, limit) -> null);
 ```
 
 A token is handed decoded. Where it is written as it reads, with no escape and in the fragment no percent-encoding,
@@ -205,12 +198,12 @@ JsonPointerValue<Object> step = (node, token, from, to) -> switch (node) {
     }
     case null, default -> null;
 };
-Object found = JsonPointer.parse("/foo/1", document, step, (text, from, to, reason, index) -> null);
+Object found = JsonPointer.parse("/foo/1", document, step, none);
 
 // Bound once: an immutable reader, safe to share where its functions are.
-JsonPointerReader<Object> reader = JsonPointer.reader(step, (text, from, to, reason, index) -> null);
+JsonPointerReader<Object> reader = JsonPointer.reader(step, none);
 Object again = reader.read(buffer, from, to, document);
-JsonPointerReader<Object> fragments = JsonPointer.fragmentReader(step, (text, from, to, reason, index) -> null);
+JsonPointerReader<Object> fragments = JsonPointer.fragmentReader(step, none);
 ```
 
 Over octets the refusal is handed them as a `CharSequence` whose every character is the octet of its value, made only
@@ -225,20 +218,20 @@ For a form that returns a `boolean`, the figure is everything it allocates. A th
 message and its stack trace, most of it the stack trace, which grows with the caller's stack: these were measured
 with the parse called from a frame 103 deep.
 
-A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 3,096.
+A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 2,888.
 
 The text is read by index and never copied short of a token or a refusal, so a whole text, a range `[from, to)`, a
 `CharSequence` that is not a `String` and a range of octets cost the same on success; each is measured.
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `JsonPointer.parse`, a `String`, a range, a `StringBuilder` | `JsonPointer` (144) | 0 | 3,064 | |
+| `JsonPointer.parse`, a `String`, a range, a `StringBuilder` | `JsonPointer` (144) | 0 | 2,880 | |
 | `JsonPointer.tryParse` | `Optional<JsonPointer>` | 16: the `Optional` | | 0 |
 | `JsonPointer.isValid` | `boolean` | 0 | | 0 |
-| `JsonPointer.parse(byte[], from, to)` | `JsonPointer` (144) | 0 | 3,080 | |
+| `JsonPointer.parse(byte[], from, to)` | `JsonPointer` (144) | 0 | 2,896 | |
 | `tryParse(byte[], from, to)` | `Optional<JsonPointer>` | 16 | | 0 |
 | `isValid(byte[], from, to)` | `boolean` | 0 | | 0 |
-| `JsonPointer.parseFragment`, a `String`, a range of octets | `JsonPointer` (144) | 0 | 3,080, for `/foo/%2` | |
+| `JsonPointer.parseFragment`, a `String`, a range of octets | `JsonPointer` (144) | 0 | 2,896, for `/foo/%2` | |
 | `JsonPointer.tryParseFragment` | `Optional<JsonPointer>` | 16 | | 0 |
 | `JsonPointer.isValidFragment`, a `String`, octets | `boolean` | 0 | | 0 |
 
@@ -257,7 +250,7 @@ returns the value it is given and the refusal a value it holds, and both capture
 |---|---|---|
 | `parse(text, start, value, refusal)`, `parseFragment`'s, a bound reader's `read` | 0 | 0 |
 | the same over octets | 16, the view the tokens are handed in | 16, the view the refusal is handed |
-| `JsonPointerRefusal.throwing()` | | 3,064 |
+| `JsonPointerRefusal.throwing()` | | 2,880 |
 
 What is written into the caller's buffer allocates nothing: `writeText` and `writeFragment` into a `byte[]`, and
 `writeText` into a `StringBuilder` with room for the text; nor do `textOctets`, `fragmentOctets`, `size`, `token`,

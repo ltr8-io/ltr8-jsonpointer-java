@@ -16,6 +16,7 @@
 package io.ltr8.jsonpointer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -39,6 +40,10 @@ class CallerFunctionsTest {
         seen.add(new Seen(token.subSequence(from, to).toString(), token, from, to));
         return seen;
     };
+
+    /** A refusal that answers every refusal with null, as a caller that must not be thrown at writes it. */
+    private static final JsonPointerRefusal<List<Seen>> NOTHING = JsonPointerRefusal.of(
+            (text, from, to, reason, index) -> null, (text, from, to, constraint, limit) -> null);
 
     @Test
     void eachTokenIsHandedInOrderToTheValueOfTheTokensBeforeIt() {
@@ -83,7 +88,7 @@ class CallerFunctionsTest {
     @Test
     void aRefusedTextIsNeverHandedAToken() {
         List<Seen> seen = new ArrayList<>();
-        Object answer = JsonPointer.parse("/a/b/~2", seen, SEEN, (text, from, to, reason, index) -> null);
+        Object answer = JsonPointer.parse("/a/b/~2", seen, SEEN, NOTHING);
         assertEquals(null, answer);
         assertTrue(seen.isEmpty());
     }
@@ -92,12 +97,12 @@ class CallerFunctionsTest {
     void theRefusalReceivesTheTextTheRangeTheReasonAndTheIndex() {
         String text = "xx/a/%zz";
         String answer = JsonPointer.parseFragment(text, 2, text.length(), "", (value, token, from, to) -> value,
-                (refused, from, to, reason, index) -> refused + " " + from + " " + to + " " + reason + " " + index);
+                new Told());
         assertEquals(text + " 2 8 PERCENT 5", answer);
         byte[] octets = text.getBytes(StandardCharsets.US_ASCII);
         answer = JsonPointer.parseFragment(octets, 2, octets.length, "", (value, token, from, to) -> value,
-                (refused, from, to, reason, index) -> refused + " " + reason + " " + index);
-        assertEquals(text + " PERCENT 5", answer);
+                new Told());
+        assertEquals(text + " 2 8 PERCENT 5", answer);
     }
 
     @Test
@@ -105,7 +110,7 @@ class CallerFunctionsTest {
         byte[] octets = {'/', (byte) 0xC3, 'a', (byte) 0xFF, (byte) 0x80};
         String characters = "/\u00C3a\u00FF\u0080";
         JsonPointerValue<String> same = (value, token, from, to) -> value;
-        JsonPointerRefusal<String> read = (refused, from, to, reason, index) -> {
+        JsonPointerRefusal<String> read = JsonPointerRefusal.of((refused, from, to, reason, index) -> {
             StringBuilder each = new StringBuilder();
             for (int i = 0; i < refused.length(); i++) {
                 each.append(refused.charAt(i));
@@ -113,7 +118,9 @@ class CallerFunctionsTest {
             assertEquals(characters, refused.toString());
             assertEquals("\u00C3a", refused.subSequence(1, 3).toString());
             return each.toString();
-        };
+        }, (refused, from, to, constraint, limit) -> {
+            throw new AssertionError(constraint);
+        });
         assertEquals(characters, JsonPointer.parse(octets, 0, octets.length, "", same, read));
         assertEquals(characters, JsonPointer.parseFragment(octets, 0, octets.length, "", same, read));
     }
@@ -155,13 +162,41 @@ class CallerFunctionsTest {
         assertEquals(longer + " 0 1025 MAX_LENGTH 1024", JsonPointer.reader(same, new Told()).read(longer, ""));
     }
 
+    /** Each kind goes to its own function, with the arguments a refusal's method receives. */
     @Test
-    void aRefusalOfSyntaxAloneThrowsForALength() {
+    void ofRoutesEachKindToItsOwnFunction() {
+        JsonPointerRefusal<String> refusal = JsonPointerRefusal.of(
+                (text, from, to, reason, index) -> "syntax " + from + " " + to + " " + reason + " " + index,
+                (text, from, to, constraint, limit) -> "length " + from + " " + to + " " + constraint + " " + limit);
+        JsonPointerValue<String> same = (value, token, from, to) -> value;
+        assertEquals("syntax 1 4 START 1", JsonPointer.parse("xa/bx", 1, 4, "", same, refusal));
+        assertEquals("syntax 0 2 ESCAPE 1", JsonPointer.parse("/~".getBytes(StandardCharsets.US_ASCII), 0, 2, "", same,
+                refusal));
+        assertEquals("length 0 1025 MAX_LENGTH 1024", JsonPointer.parse("/".repeat(1025), "", same, refusal));
+        assertEquals("length 0 2 MIN_LENGTH 3", JsonPointer.parser().minLength(3).build().parse("/a", "", same,
+                refusal));
+        assertEquals("read", JsonPointer.parse("/a", "read", same, refusal));
+    }
+
+    /** A refusal of lambdas answers a text past the limit, as its caller wrote it, and nothing is thrown. */
+    @Test
+    void aRefusalOfLambdasNeverThrowsForALongText() {
         List<Seen> seen = new ArrayList<>();
-        JsonPointerConstraintException refused = assertThrows(JsonPointerConstraintException.class, () -> JsonPointer
-                .parse("/".repeat(1025), seen, SEEN, (text, from, to, reason, index) -> null));
-        assertEquals(Constraint.MAX_LENGTH, refused.constraint());
+        String longer = "/".repeat(1 << 20);
+        byte[] octets = longer.getBytes(StandardCharsets.US_ASCII);
+        assertNull(JsonPointer.parse(longer, seen, SEEN, NOTHING));
+        assertNull(JsonPointer.parse(octets, 0, octets.length, seen, SEEN, NOTHING));
+        assertNull(JsonPointer.parseFragment(longer, seen, SEEN, NOTHING));
+        assertNull(JsonPointer.reader(SEEN, NOTHING).read("~".repeat(5_000), seen));
         assertTrue(seen.isEmpty());
+    }
+
+    @Test
+    void ofTakesNoNullFunction() {
+        assertEquals("syntax", assertThrows(NullPointerException.class,
+                () -> JsonPointerRefusal.of(null, (text, from, to, constraint, limit) -> null)).getMessage());
+        assertEquals("length", assertThrows(NullPointerException.class,
+                () -> JsonPointerRefusal.of((text, from, to, reason, index) -> null, null)).getMessage());
     }
 
     @Test
@@ -177,13 +212,15 @@ class CallerFunctionsTest {
             }
             return null;
         };
-        JsonPointerReader<Object> reader = JsonPointer.reader(step, (text, from, to, reason, index) -> null);
+        JsonPointerReader<Object> reader = JsonPointer.reader(step, JsonPointerRefusal.of(
+                (text, from, to, reason, index) -> null, (text, from, to, constraint, limit) -> null));
         assertEquals("baz", reader.read("/foo/1", document));
         assertEquals(1, reader.read("/a~1b", document));
         assertEquals(null, reader.read("/foo/01", document));
         assertEquals(null, reader.read("/foo/~", document));
         assertSame(document, reader.read("", document));
-        JsonPointerReader<Object> fragments = JsonPointer.fragmentReader(step, (text, from, to, reason, index) -> null);
+        JsonPointerReader<Object> fragments = JsonPointer.fragmentReader(step, JsonPointerRefusal.of(
+                (text, from, to, reason, index) -> null, (text, from, to, constraint, limit) -> null));
         assertEquals("bar", fragments.read("/foo/%30", document));
         byte[] octets = "#/foo/0".getBytes(StandardCharsets.US_ASCII);
         assertEquals("bar", fragments.read(octets, 1, octets.length, document));

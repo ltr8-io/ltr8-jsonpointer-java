@@ -126,12 +126,12 @@ class JsonPointerParseAllocationTest {
         ledger.beyond("JsonPointer.parse \"" + ESCAPED + "\"", () -> sink = JsonPointer.parse(ESCAPED),
                 value(A_B, ZERO, ESCAPED), 48);
         ledger.throwsExactly("JsonPointer.parse refused \"" + REFUSED + "\"", JsonPointerSyntaxException.class,
-                () -> sink = JsonPointer.parse(REFUSED), 3064);
+                () -> sink = JsonPointer.parse(REFUSED), 2880);
         ledger.none("JsonPointer.tryParse refused", () -> sink = JsonPointer.tryParse(REFUSED));
         ledger.none("JsonPointer.isValid refused", () -> sink = JsonPointer.isValid(REFUSED));
         ledger.none("the empty pointer", () -> sink = JsonPointer.parse(""));
         ledger.throwsExactly("JsonPointer.parse refused for its length", JsonPointerConstraintException.class,
-                () -> sink = JsonPointer.parse(LONG), 3096);
+                () -> sink = JsonPointer.parse(LONG), 2888);
         ledger.none("JsonPointer.tryParse refused for its length", () -> sink = JsonPointer.tryParse(LONG_BUILDER));
         ledger.none("JsonPointer.isValid refused for its length", () -> sink = JsonPointer.isValid(LONG));
         ledger.none("JsonPointer.isValid byte[] refused for its length",
@@ -147,7 +147,7 @@ class JsonPointerParseAllocationTest {
                 unheld, 16);
         ledger.none("JsonPointer.isValid byte[]", () -> sink = JsonPointer.isValid(OCTETS, FROM, TO));
         ledger.throwsExactly("JsonPointer.parse byte[] refused", JsonPointerSyntaxException.class,
-                () -> sink = JsonPointer.parse(REFUSED_OCTETS, FROM, REFUSED_TO), 3080);
+                () -> sink = JsonPointer.parse(REFUSED_OCTETS, FROM, REFUSED_TO), 2896);
         ledger.none("JsonPointer.tryParse byte[] refused",
                 () -> sink = JsonPointer.tryParse(REFUSED_OCTETS, FROM, REFUSED_TO));
         ledger.none("JsonPointer.isValid byte[] refused",
@@ -175,7 +175,7 @@ class JsonPointerParseAllocationTest {
         ledger.beyond("JsonPointer.parseFragment \"" + ENCODED + "\"",
                 () -> sink = JsonPointer.parseFragment(ENCODED), value(C_D_DECODED, ZERO, null), 24);
         ledger.throwsExactly("JsonPointer.parseFragment refused \"" + FRAGMENT_REFUSED + "\"",
-                JsonPointerSyntaxException.class, () -> sink = JsonPointer.parseFragment(FRAGMENT_REFUSED), 3080);
+                JsonPointerSyntaxException.class, () -> sink = JsonPointer.parseFragment(FRAGMENT_REFUSED), 2896);
         ledger.none("JsonPointer.tryParseFragment refused",
                 () -> sink = JsonPointer.tryParseFragment(FRAGMENT_REFUSED));
         ledger.none("JsonPointer.isValidFragment refused", () -> sink = JsonPointer.isValidFragment(FRAGMENT_REFUSED));
@@ -226,7 +226,7 @@ class JsonPointerParseAllocationTest {
         ledger.exactly("JsonPointer.parse byte[] refused, a held sentinel",
                 () -> sink = JsonPointer.parse(REFUSED_OCTETS, FROM, REFUSED_TO, HELD, SAME, SENTINEL), 16);
         ledger.throwsExactly("JsonPointer.parse refused, throwing()", JsonPointerSyntaxException.class,
-                () -> sink = JsonPointer.parse(REFUSED, HELD, SAME, JsonPointerRefusal.throwing()), 3064);
+                () -> sink = JsonPointer.parse(REFUSED, HELD, SAME, JsonPointerRefusal.throwing()), 2880);
     }
 
     /** What is written into the caller's buffer, and what is read off the value, allocates nothing. */

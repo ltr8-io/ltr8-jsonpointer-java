@@ -180,17 +180,16 @@ class LengthLimitTest {
     }
 
     @Test
-    void aRefusalStatesTheLimitInForceAndQuotesTheRange() {
+    void aRefusalStatesTheLimitInForce() {
         JsonPointerParser parser = JsonPointer.parser().minLength(3).maxLength(5).build();
-        assertEquals("\"/abcde\" is longer than maxLength, 5 code points", message(() -> parser.parse("/abcde")));
-        assertEquals("\"/a\" is shorter than minLength, 3 code points", message(() -> parser.parse("xx/abcde", 2, 4)));
-        assertEquals("\"/\u20AC\" is shorter than minLength, 3 code points", message(() -> parser.parse("/\u20AC")));
+        assertEquals("the text is longer than maxLength, 5 code points", message(() -> parser.parse("/abcde")));
+        assertEquals("the text is shorter than minLength, 3 code points", message(() -> parser.parse("xx/abcde", 2, 4)));
+        assertEquals("the text is shorter than minLength, 3 code points", message(() -> parser.parse("/\u20AC")));
         byte[] octets = "xx/abcde".getBytes(StandardCharsets.US_ASCII);
-        assertEquals("\"/abcde\" is longer than maxLength, 5 code points", message(() -> parser.parse(octets, 2, 8)));
+        assertEquals("the text is longer than maxLength, 5 code points", message(() -> parser.parse(octets, 2, 8)));
         String past = "a".repeat(1_025);
-        assertEquals("\"" + "a".repeat(40) + "...\" is longer than maxLength, 1024 code points",
-                message(() -> JsonPointer.parse(past)));
-        assertEquals("\"" + "a".repeat(40) + "...\" is longer than maxLength, 8192 code points",
+        assertEquals("the text is longer than maxLength, 1024 code points", message(() -> JsonPointer.parse(past)));
+        assertEquals("the text is longer than maxLength, 8192 code points",
                 message(() -> JsonPointer.parseFragment(past.repeat(8))));
     }
 
