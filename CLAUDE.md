@@ -1,7 +1,11 @@
 # ltr8-jsonpointer — RFC 6901 JSON Pointer
 
 A Java library, `io.ltr8.jsonpointer`, for the JSON Pointer of RFC 6901. Its runtime dependencies are of the ltr8 family
-alone: it may depend on another ltr8 library, and on nothing outside the family. It has none.
+alone: it may depend on another ltr8 library, and on nothing outside the family. It has one, ltr8-unicode-units
+(`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), at 1.0.0: a text's length in UTF-8, the
+judgement of its code points, a lone surrogate or octets that are no UTF-8, and a refused text's quotation are that
+library's, and this one holds no copy of them. Where the JDK answers one of those questions alike and faster,
+ltr8-unicode-units takes the JDK's answer itself; this library does not go round it.
 
 The library reads a pointer's text (§3) and its URI fragment identifier (§6) to its reference tokens and writes them
 back, and answers §4's rule for a token that indexes an array. It evaluates nothing against a document. What it
@@ -56,7 +60,8 @@ and on the latest by running the build under each (`JAVA_HOME`).
 JDKs on the development machine are installed with SDKMAN, one directory a version under
 `~/.sdkman/candidates/java/` (list it for what is there): `JAVA_HOME=~/.sdkman/candidates/java/<version> ./gradlew build`.
 
-The module is `io.ltr8.jsonpointer`, and exports the one package of that name and requires nothing.
+The module is `io.ltr8.jsonpointer`, and exports the one package of that name and requires `io.ltr8.unicode.units`,
+not transitively.
 
 The tests include the project's conformance suite, which `HubVectorsTest` reads from `.suite/cases/` through
 `HubSuite`: the hub's `conformance/cases/` at the commit `SUITE_PIN` names, whose `README.md` is the contract the
@@ -160,13 +165,15 @@ Each is easy to break silently; the test that holds it is named.
 - **The whole text is judged before any token is walked.** `PointerScanner` makes two passes, so a refused text is
   never handed to a caller's `JsonPointerValue`, and a pointer's array is sized once
   (`CallerFunctionsTest.aRefusedTextIsNeverHandedAToken`).
-- **A text's length is judged before anything else of it**, and is the bytes of its UTF-8, a lone surrogate three.
-  `Utf8Length` answers it as two questions, whether the text is shorter and whether it is longer, neither made from the
-  other, and each reads no more of the text than tells: none of a text of up to a third of its limit
-  (`LengthLimitTest.everyTextIsHeldToItsUtf8Bytes`, `LengthLimitTest.aTextOfUpToAThirdOfItsLimitIsReadByTheScanAlone`,
-  `Utf8LengthTest`).
-- **No text of more characters than its limit is read**, so a refusal's cost does not grow with the text
-  (`LengthLimitTest.noCharacterIsReadOfATextOfMoreThanTheLimit`).
+- **A text's length is judged before anything else of it**, and is its code points, a lone surrogate one; of octets,
+  the code points they decode to, each maximal subpart of an ill-formed sequence one. Every limit is the library's
+  own, so none is counted in octets. ltr8-unicode-units' `CodePoints.isShorterThan` and `CodePoints.isLongerThan`
+  answer it as two questions, neither made from the other, and each reads no more of the text than tells: none of a
+  text of up to its limit in units (`LengthLimitTest.everyTextIsHeldToItsCodePoints`,
+  `LengthLimitTest.aTextOfUpToItsLimitInUnitsIsReadByTheScanAlone`, `LengthLimitTest.aTextIsCountedNoFurtherThanTells`,
+  `HubVectorsTest`'s `choice-length-limit`).
+- **No text of more than twice its limit in UTF-16 units, or four times in octets, is read**, so a refusal's cost
+  does not grow with the text (`LengthLimitTest.noCharacterIsReadOfATextOfMoreThanTwiceTheLimit`).
 - **`JsonPointer`'s reads are those of a `JsonPointerParser` of the defaults**, and the README's table states the
   defaults and the greatest limits (`HubVectorsTest`, `LengthLimitTest.theReadmeStatesTheLimits`).
 - **The refusal is the first in text order of the lowest layer that refuses**: the fragment's grammar (`CHARACTER`,
@@ -181,7 +188,11 @@ Each is easy to break silently; the test that holds it is named.
 - **A pointer is a sequence of code points.** A lone surrogate in a `CharSequence` and octets that are not
   well-formed UTF-8 are refused as `ENCODING`, and `of` and `child` refuse a token holding a lone surrogate, so every
   text written is well-formed UTF-8 (`TextParseTest.aLoneSurrogateIsRefusedAtItselfWhereverItIs`,
-  `ValueTest.aTokenMustBeAStringOfCodePoints`).
+  `ValueTest.aTokenMustBeAStringOfCodePoints`). The scan hands the judgement to ltr8-unicode-units at the first
+  surrogate, or the first octet beyond ASCII, and the rest is judged whole from there, so no surrogate or octet after
+  it is a `/` or a `~`. The fragment judges the octets its percent-encodings stand for one at a time, as each is
+  decoded, by the Unicode Standard's Table 3-7 in `PointerScanner`: ltr8-unicode-units judges octets in an array,
+  and a fragment's are not in one (`HubVectorsTest`'s `percent-utf8`, `OracleFuzzTest`).
 - **The fragment is RFC 3986's `fragment` without the `#`**, ASCII alone, and a fragment is written with the fewest
   percent-encodings, in upper case (`FragmentParseTest.theHashIsNotPartOfTheFragment`,
   `FragmentParseTest.theFragmentIsWrittenWithTheFewestEncodingsInUpperCase`).
@@ -198,13 +209,18 @@ Each is easy to break silently; the test that holds it is named.
 - **A character of a text is read by `PointerScanner.charAt`**, never by the sequence's own method, which is an interface
   call in a program that passes sequences of several types, and several times as slow for a `String`
   (`CharacterReadTest`, over the sources).
-- **A refused text is quoted by the rule every ltr8 library shares** (`Quoting`): its first 40 code points, every
-  control, format, separator and surrogate escaped (`RefusedTextQuotingTest`).
-- **The public surface is the one the hub's `docs/surface.md` names**, and nothing else is public
-  (`PublicSurfaceTest`). A member added or renamed is a change at the hub first.
-- **A parse allocates what the README states**, measured in the interpreter: zero asserted where it is zero, and
-  elsewhere a ceiling about a quarter above the figure (`JsonPointerParseAllocationTest`, run by `parseAllocation`).
-  The value it is measured against makes each token as the parse does, through the JDK's own decoder where the parse
-  uses it, whose allocation differs between JDK versions.
+- **A refusal's message holds nothing of the text but quotations by ltr8-unicode-units' `Quote.of`, each 40 code
+  points at most**: of octets, the text UTF-8 decodes them to, each maximal subpart of an ill-formed sequence one
+  U+FFFD, and not the view of octets a refusal is handed (`RefusedTextQuotingTest`).
+- **The public surface is the one the hub's `docs/surface.md` names**, and nothing else is public, the module
+  requiring `java.base` and `io.ltr8.unicode.units` alone, neither transitively (`PublicSurfaceTest`). A member added
+  or renamed is a change at the hub first.
+- **A parse allocates what the README states**, measured in the interpreter, each figure exactly
+  (`JsonPointerParseAllocationTest`, run by `parseAllocation`). The value it is measured against makes each token as
+  the parse does, through the JDK's own decoder where the parse uses it, whose allocation differs between JDK
+  versions, so that it cancels. The figures are of one object layout, which `parseAllocation` sets, since JDK 27's
+  default differs (24 takes the flag only with experimental options unlocked), and a thrown refusal's of a stack made
+  up to a fixed depth, since the runner's is not. A refusal's message is built by concatenation, never
+  `String.format`, whose `Formatter` allocates differently on each JDK.
 - **Every case of the hub's suite, at the commit `SUITE_PIN` names, holds through every entry point**, none skipped,
   and the port declares it lacks no capability, as the hub's `docs/differences.md` says (`HubVectorsTest`).

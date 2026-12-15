@@ -15,6 +15,8 @@
  */
 package io.ltr8.jsonpointer;
 
+import io.ltr8.unicode.units.Utf16;
+import io.ltr8.unicode.units.Utf8;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
@@ -37,7 +39,7 @@ import java.util.Optional;
  * pointer parsed from a whole {@code String} holds it as its {@link #text()}. Every function refuses a null argument
  * with a {@link NullPointerException} naming it, save a fold's start value, which is the caller's.
  *
- * <p>Every read here holds its text to a length, judged before anything else: 1,024 UTF-8 bytes for a pointer's text and
+ * <p>Every read here holds its text to a length, judged before anything else: 1,024 code points for a pointer's text and
  * 8,192 for a fragment. A {@link JsonPointerParser}, from {@link #parser()} or {@link #fragmentParser()}, holds another.
  * A pointer made from its tokens may be of any length, and is written whatever its length.
  *
@@ -102,15 +104,9 @@ public final class JsonPointer {
     }
 
     private static String checkToken(String token) {
-        Objects.requireNonNull(token, "token");
-        for (int i = 0; i < token.length(); i++) {
-            char c = PointerScanner.charAt(token, i);
-            if (Character.isHighSurrogate(c) && i + 1 < token.length()
-                    && Character.isLowSurrogate(PointerScanner.charAt(token, i + 1))) {
-                i++;
-            } else if (Character.isSurrogate(c)) {
-                throw new IllegalArgumentException("a token holds a lone surrogate at index " + i);
-            }
+        int lone = Utf16.loneSurrogateIndex(Objects.requireNonNull(token, "token"));
+        if (lone >= 0) {
+            throw new IllegalArgumentException("a token holds a lone surrogate at index " + lone);
         }
         return token;
     }
@@ -118,7 +114,7 @@ public final class JsonPointer {
     // ---- The text, §3 ----
 
     /**
-     * The options of a parser of a pointer's text, for a limit on its length other than the 1,024 UTF-8 bytes every
+     * The options of a parser of a pointer's text, for a limit on its length other than the 1,024 code points every
      * read here holds it to.
      */
     public static JsonPointerParser.Builder parser() {
@@ -129,7 +125,7 @@ public final class JsonPointer {
      * Reads a pointer from its text: empty, or each token after a {@code /}, a {@code ~} in a token written
      * {@code ~0} and a {@code /} written {@code ~1}. Every other code point stands for itself.
      *
-     * @throws JsonPointerConstraintException if the text is longer than 1,024 UTF-8 bytes
+     * @throws JsonPointerConstraintException if the text is longer than 1,024 code points
      * @throws JsonPointerSyntaxException if the text is not a pointer: {@code START}, {@code ESCAPE}, or
      *         {@code ENCODING} for a lone surrogate, at the {@code char} index of the first refused
      * @throws NullPointerException if {@code text} is null
@@ -142,7 +138,7 @@ public final class JsonPointer {
      * Reads a pointer from the text {@code text} holds over {@code [from, to)}, as {@link #parse(CharSequence)} reads
      * a whole text. A refusal's index is into {@code text}, not into the range.
      *
-     * @throws JsonPointerConstraintException if the range is longer than 1,024 UTF-8 bytes
+     * @throws JsonPointerConstraintException if the range is longer than 1,024 code points
      * @throws JsonPointerSyntaxException if the text is not a pointer
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
@@ -185,7 +181,7 @@ public final class JsonPointer {
      * {@link #parse(CharSequence)} reads a {@code CharSequence}. Octets that are not well-formed UTF-8 are refused as
      * {@code ENCODING}. A refusal's index counts octets into {@code text}.
      *
-     * @throws JsonPointerConstraintException if the octets are more than 1,024
+     * @throws JsonPointerConstraintException if the octets decode to more than 1,024 code points
      * @throws JsonPointerSyntaxException if the octets are not a pointer's text
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
@@ -253,7 +249,7 @@ public final class JsonPointer {
     // ---- The fragment, §6 ----
 
     /**
-     * The options of a parser of a fragment, for a limit on its length other than the 8,192 UTF-8 bytes every read
+     * The options of a parser of a fragment, for a limit on its length other than the 8,192 code points every read
      * here holds it to.
      */
     public static JsonPointerParser.Builder fragmentParser() {
@@ -266,7 +262,7 @@ public final class JsonPointer {
      * case, and any octet may be percent-encoded: {@code %2F} is a {@code /} and separates tokens, and {@code %7E30}
      * is the escape {@code ~0}.
      *
-     * @throws JsonPointerConstraintException if the text is longer than 8,192 UTF-8 bytes
+     * @throws JsonPointerConstraintException if the text is longer than 8,192 code points
      * @throws JsonPointerSyntaxException if the text is not a fragment ({@code CHARACTER}, {@code PERCENT}), its
      *         octets are not UTF-8 ({@code ENCODING}) or they are not a pointer's text ({@code START},
      *         {@code ESCAPE}), at the {@code char} index of the first refused in the lowest of those layers
@@ -280,7 +276,7 @@ public final class JsonPointer {
      * Reads a pointer from the fragment {@code text} holds over {@code [from, to)}, as
      * {@link #parseFragment(CharSequence)} reads a whole one. A refusal's index is into {@code text}.
      *
-     * @throws JsonPointerConstraintException if the range is longer than 8,192 UTF-8 bytes
+     * @throws JsonPointerConstraintException if the range is longer than 8,192 code points
      * @throws JsonPointerSyntaxException if the text is not a pointer's fragment
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
@@ -323,7 +319,7 @@ public final class JsonPointer {
      * {@link #parseFragment(CharSequence)} reads a {@code CharSequence}. An octet beyond ASCII is refused as
      * {@code CHARACTER}, as a character beyond ASCII is. A refusal's index counts octets into {@code text}.
      *
-     * @throws JsonPointerConstraintException if the octets are more than 8,192
+     * @throws JsonPointerConstraintException if the octets are more than 8,192 code points
      * @throws JsonPointerSyntaxException if the octets are not a pointer's fragment
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
@@ -595,18 +591,11 @@ public final class JsonPointer {
     private long countText() {
         long octets = 0;
         for (String token : tokens) {
-            octets++;
+            octets += 1 + Utf8.length(token);
             for (int i = 0; i < token.length(); i++) {
                 char c = PointerScanner.charAt(token, i);
-                if (c < 0x80) {
-                    octets += c == '~' || c == '/' ? 2 : 1;
-                } else if (c < 0x800) {
-                    octets += 2;
-                } else if (Character.isHighSurrogate(c)) {
-                    octets += 4;
-                    i++;
-                } else {
-                    octets += 3;
+                if (c == '~' || c == '/') {
+                    octets++;
                 }
             }
         }

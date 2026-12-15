@@ -15,7 +15,9 @@ Nothing is released yet.
 ## Requirements
 
 - Java 21 or later: the jar is compiled with `--release 21`.
-- No dependencies.
+- One dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) 1.0.0
+  (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), which counts a text's code points, judges them and
+  quotes a refused text, and none outside the ltr8 libraries.
 
 The coordinates are `io.ltr8:ltr8-jsonpointer`, and the JPMS module is `io.ltr8.jsonpointer`, exporting the package
 `io.ltr8.jsonpointer`.
@@ -73,6 +75,11 @@ units, over a `CharSequence`, and octets over a `byte[]`:
 
 A minor version may add a reason; a caller that matches every reason keeps a default arm.
 
+A refusal's message quotes the text as every ltr8 library quotes text it refused, by ltr8-unicode-units' quotation:
+in double quotes, its first 40 code points, each control, separator and invisible character escaped, and `...` where
+more follow. Octets are quoted as the text UTF-8 decodes them to, each maximal subpart of an ill-formed sequence one
+U+FFFD. The message holds nothing more of the text.
+
 **An array index** is `0` or digits not led by `0`, of any length, as §4's `array-index` says (`isArrayIndex`). Its
 value (`arrayIndex`) is from 0 to 2<sup>53</sup> - 1, the greatest integer every port of this library holds exactly,
 JavaScript's included; past it, and for a token that is not an index, the value is -1. `isAfterLast` is the token
@@ -84,18 +91,20 @@ Every read holds its text to a maximum length:
 
 | What is read | Default `maxLength` | At most | What is counted |
 |---|---|---|---|
-| a pointer's text, by `JsonPointer.parse`, `tryParse`, `isValid` and `reader` | 1,024 | 8,192 | UTF-8 bytes of the text |
-| a fragment, by `parseFragment`, `tryParseFragment`, `isValidFragment` and `fragmentReader` | 8,192 | 65,536 | UTF-8 bytes of the text |
+| a pointer's text, by `JsonPointer.parse`, `tryParse`, `isValid` and `reader` | 1,024 | 8,192 | code points of the text |
+| a fragment, by `parseFragment`, `tryParseFragment`, `isValidFragment` and `fragmentReader` | 8,192 | 65,536 | code points of the text |
 
 The limits are this library's: RFC 6901 bounds no pointer, and RFC 3986 no fragment. The length is of the text as it is
-written, or of the range where one is read: `~0` is two bytes, and in a fragment `%C3%A9` is six. A lone surrogate,
-which UTF-8 does not encode, counts three. Over octets the length is their number.
+written, or of the range where one is read: `~0` is two code points, and in a fragment `%C3%A9` is six. A character
+beyond U+FFFF counts one, and so does a lone surrogate. Over octets the length is the code points they decode to,
+each maximal subpart of an ill-formed sequence one: `E2 82`, a character cut short, is one.
 
-A text past its limit is refused for that, whatever else is wrong with it. One of more `char`s than the limit is
-refused with none read, and no other has more to read than the limit, so the cost does not grow with the text. The
+A text past its limit is refused for that, whatever else is wrong with it. A code point is at most two `char`s and four
+octets, so a limit of n code points reads at most 2n `char`s or 4n octets: a text of more is refused with none read,
+and one of n or fewer is within the limit with none read, so the cost does not grow with the text. The
 refusal is a `JsonPointerConstraintException` and no `JsonPointerSyntaxException`; both are an
 `IllegalArgumentException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH` where a caller has set
-a `minLength`, and its message states the limit, as `is longer than maxLength, 1024 UTF-8 bytes`.
+a `minLength`, and its message states the limit, as `is longer than maxLength, 1024 code points`.
 A minor version may add a constraint; a caller that matches every constraint keeps a default arm.
 
 **To tell a text too long from one that is no pointer** where `tryParse` is empty or `isValid` false, `parse` the text
@@ -107,7 +116,7 @@ thrown.
 
 ```java
 JsonPointerParser longer = JsonPointer.parser().maxLength(4_096).build();
-JsonPointer deep = longer.parse("/definitions".repeat(100));            // 1,200 bytes, which JsonPointer.parse refuses
+JsonPointer deep = longer.parse("/definitions".repeat(100));            // 1,200 code points, which JsonPointer.parse refuses
 JsonPointerParser fragments = JsonPointer.fragmentParser().maxLength(20_000).build();
 ```
 
@@ -115,7 +124,7 @@ A `JsonPointerParser` is immutable, and has each read of its form: `parse`, `try
 options are `maxLength` and `minLength`, which is 0 unless it is set. A `maxLength` of 0 takes the empty pointer alone.
 Options no text could meet, or past the greatest limit, are refused by `build()` with an `IllegalArgumentException`.
 
-There is no way to say no limit. A pointer longer than 8,192 bytes takes a parser of the caller's own, whose tokens
+There is no way to say no limit. A pointer longer than 8,192 code points takes a parser of the caller's own, whose tokens
 `JsonPointer.of` makes a pointer of: **making a pointer from its tokens and writing one are not limited**, so a text
 written may be longer than a read takes. Nor are the functions over a token, `arrayIndex` among them.
 
@@ -214,9 +223,9 @@ allocates and drops: its bytes less those of the `JsonPointer` (24), its array o
 `String`s (48 each), 144 in all, built directly. A `tryParse`'s `Optional` (16 bytes) is counted beyond the value.
 For a form that returns a `boolean`, the figure is everything it allocates. A thrown refusal is the exception, its
 message and its stack trace, most of it the stack trace, which grows with the caller's stack: these were measured
-with the parse called from a frame 93 deep.
+with the parse called from a frame 103 deep.
 
-A text refused for its length, past 1,024 bytes, allocates nothing but where it throws, and there 3,096.
+A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 3,096.
 
 The text is read by index and never copied short of a token or a refusal, so a whole text, a range `[from, to)`, a
 `CharSequence` that is not a `String` and a range of octets cost the same on success; each is measured.
@@ -237,6 +246,10 @@ A token that is not written as it reads is decoded through a buffer the parse dr
 beyond its value, the `StringBuilder` its escape is read through, and the fragment `/c%25d/0` 24, the octets its
 percent-encoding is read into. The empty pointer allocates nothing: it is `JsonPointer.EMPTY`.
 
+A text beyond ASCII is judged with nothing allocated, a surrogate pair and octets of UTF-8 among them, and so is one
+refused for a lone surrogate. Octets that are no UTF-8 are judged by ltr8-unicode-units, which answers the index of
+the ill-formed sequence boxed: a refusal that does not throw allocates 16 bytes where that index is past 127.
+
 The caller's functions, per call and bound once, each measured whole, ranged and over a `StringBuilder`. The fold
 returns the value it is given and the refusal a value it holds, and both capture nothing.
 
@@ -251,14 +264,14 @@ What is written into the caller's buffer allocates nothing: `writeText` and `wri
 `arrayIndex` and the `text()` a pointer holds.
 
 Measured on JDK 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and without compact
-object headers, **in the interpreter** (`-Xint`). The interpreter allocates exactly what the bytecode does, the same
-on every run; compiled code only allocates less, because C2's escape analysis removes an object, such as the
-`Optional` a `tryParse` returns, at some call sites and not at others. So each figure is the most a call allocates.
-On JDK 26 and later the JDK's decoder, through which a token read from octets or from a fragment's percent-encoding
-is made, allocates a `String` of its own and drops it, 24 bytes a token; the figures count it as the value's.
+object headers, which is the default to JDK 26 and which `parseAllocation` sets on later JDKs, **in the interpreter**
+(`-Xint`). Every figure is the same on JDK 21, 24, 25 and 26. The interpreter allocates exactly what the bytecode does,
+the same on every run; compiled code only allocates less, because C2's escape analysis removes an object, such as the
+`Optional` a `tryParse` returns, at some call sites and not at others. So each figure is the most a call allocates. On
+JDK 26 and later the JDK's decoder, through which a token read from octets or from a fragment's percent-encoding is
+made, allocates a `String` of its own and drops it, 24 bytes a token; the figures count it as the value's.
 
-`JsonPointerParseAllocationTest` holds every figure, asserting zero where it is zero and otherwise a ceiling about a
-quarter above it. `./gradlew parseAllocation` runs it, and `test` runs it.
+`JsonPointerParseAllocationTest` holds every figure exactly. `./gradlew parseAllocation` runs it, and `test` runs it.
 
 ## Speed
 
@@ -267,8 +280,10 @@ is never handed to a caller's function and a pointer's array is sized once. A to
 `String` of its own: in place, the fold copies nothing. A writer into a `byte[]` counts its octets only where the
 array's room from the offset could be short of the longest text the tokens might make.
 
-The limit on a text's length costs a pointer of up to 341 characters nothing, since no character is more than three bytes.
-A longer one is read again, as far as tells that its bytes are within the limit, and so is a fragment of more than 2,730.
+The limit on a text's length costs a text of up to the limit in `char`s or octets nothing, since a code point is at
+least one of either. Between that and twice the limit in `char`s, a `String` is counted by the JDK's own
+`codePointCount`, and any other sequence is read as far as tells whether enough of its `char`s are pairs; octets are
+read up to four times the limit, as far as tells.
 
 Nanoseconds a call, median of 14 timed runs over two JVMs, each entry in a JVM of its own, cycling through 1,024
 distinct pointers of four tokens and 43 to 47 characters, such as `/definitions/address7/properties/street_name`,

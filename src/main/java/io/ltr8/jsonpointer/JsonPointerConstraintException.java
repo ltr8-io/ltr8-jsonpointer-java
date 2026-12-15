@@ -18,7 +18,8 @@ package io.ltr8.jsonpointer;
 /**
  * Thrown by a parse of a text whose length is not one its parser takes, and by nothing else: the text is longer than
  * the parser's {@code maxLength}, which every parse has, or shorter than its {@code minLength}. {@link #constraint()}
- * says which, and is the same in every port of this library; the message is for reading, and may change.
+ * says which, and is the same in every port of this library; the message is for reading, and may change. It quotes
+ * the text as {@link JsonPointerSyntaxException}'s does, and holds nothing more of it.
  *
  * <p>The length is judged before anything else of the text, so a text refused for it may be no JSON Pointer. A text
  * that is none, of a length the parser takes, is refused with a {@link JsonPointerSyntaxException}.
@@ -28,7 +29,7 @@ public final class JsonPointerConstraintException extends IllegalArgumentExcepti
     private static final long serialVersionUID = 1L;
 
     /**
-     * The option that refused a text for its length, which is counted in UTF-8 bytes. A minor
+     * The option that refused a text for its length, which is counted in code points. A minor
      * version may add a constraint; a caller that matches every constraint keeps a default arm.
      */
     public enum Constraint {
@@ -43,10 +44,10 @@ public final class JsonPointerConstraintException extends IllegalArgumentExcepti
     private final Constraint constraint;
 
     JsonPointerConstraintException(Constraint constraint, int limit, CharSequence text, int from, int to) {
-        super(Quoting.quote(text, from, to) + switch (constraint) {
+        super(JsonPointerParser.quote(text, from, to) + switch (constraint) {
             case MIN_LENGTH -> " is shorter than minLength, ";
             case MAX_LENGTH -> " is longer than maxLength, ";
-        } + limit + " UTF-8 bytes");
+        } + limit + " code points");
         this.constraint = constraint;
     }
 

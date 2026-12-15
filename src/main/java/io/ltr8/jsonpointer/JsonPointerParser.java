@@ -16,6 +16,8 @@
 package io.ltr8.jsonpointer;
 
 import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
+import io.ltr8.unicode.units.CodePoints;
+import io.ltr8.unicode.units.Quote;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Optional;
@@ -26,11 +28,12 @@ import java.util.Optional;
  * are {@link JsonPointer}'s {@code parse} and {@code parseFragment}, {@code tryParse}, {@code isValid} and
  * {@code reader}, which are the reads of a parser of the defaults. Immutable, and safe to share between threads.
  *
- * <p>The length of a text is its UTF-8 bytes, as it is written: a {@code ~0} is two and a {@code %C3%A9} six. A
- * surrogate that is not half of a pair, which UTF-8 does not encode, counts three. A range is held to its own length.
+ * <p>The length of a text is its code points, as it is written: a {@code ~0} is two and a {@code %C3%A9} six, a
+ * character beyond U+FFFF one and a surrogate that is not half of a pair one. Of octets it is the code points they
+ * decode to, each maximal subpart of an ill-formed sequence one. A range is held to its own length.
  *
  * <table>
- * <caption>The limits of each form, in UTF-8 bytes</caption>
+ * <caption>The limits of each form, in code points</caption>
  * <tr><th></th><th>{@code maxLength} by default</th><th>The greatest {@code maxLength}</th></tr>
  * <tr><td>{@link JsonPointer#parser()}</td><td>1,024</td><td>8,192</td></tr>
  * <tr><td>{@link JsonPointer#fragmentParser()}</td><td>8,192</td><td>65,536</td></tr>
@@ -82,7 +85,7 @@ public final class JsonPointerParser {
         }
 
         /**
-         * The greatest length of a text, in UTF-8 bytes: 1,024 unless it is given and 8,192 at most for a pointer's
+         * The greatest length of a text, in code points: 1,024 unless it is given and 8,192 at most for a pointer's
          * text, and 8,192 and 65,536 for a fragment. At 0 the parser takes the empty text alone.
          */
         public Builder maxLength(int maxLength) {
@@ -90,7 +93,7 @@ public final class JsonPointerParser {
             return this;
         }
 
-        /** The least length of a text, in UTF-8 bytes: 0 unless it is given, which is none. */
+        /** The least length of a text, in code points: 0 unless it is given, which is none. */
         public Builder minLength(int minLength) {
             this.minLength = minLength;
             return this;
@@ -310,10 +313,10 @@ public final class JsonPointerParser {
     /** The scan of a text of a length this parser takes, and otherwise what is wrong with its length. */
     private long judge(CharSequence text, int from, int to) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
-        if (Utf8Length.isShorterThan(text, from, to, minLength)) {
+        if (CodePoints.isShorterThan(text, from, to, minLength)) {
             return TOO_SHORT;
         }
-        if (Utf8Length.isLongerThan(text, from, to, maxLength)) {
+        if (CodePoints.isLongerThan(text, from, to, maxLength)) {
             return TOO_LONG;
         }
         return fragment ? PointerScanner.scanFragment(text, from, to) : PointerScanner.scanText(text, from, to);
@@ -321,11 +324,10 @@ public final class JsonPointerParser {
 
     private long judge(byte[] text, int from, int to) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length);
-        int bytes = to - from;
-        if (bytes < minLength) {
+        if (CodePoints.isShorterThan(text, from, to, minLength)) {
             return TOO_SHORT;
         }
-        if (bytes > maxLength) {
+        if (CodePoints.isLongerThan(text, from, to, maxLength)) {
             return TOO_LONG;
         }
         return fragment ? PointerScanner.scanFragment(text, from, to) : PointerScanner.scanText(text, from, to);
@@ -402,6 +404,14 @@ public final class JsonPointerParser {
             }
         }
         return new JsonPointer(tokens, null);
+    }
+
+    /**
+     * The quotation of a refused text in a message: of the octets a refusal is handed as {@link Octets}, the text
+     * their UTF-8 decodes to, not the view's characters.
+     */
+    static String quote(CharSequence text, int from, int to) {
+        return text instanceof Octets view ? Quote.of(view.octets, from, to) : Quote.of(text, from, to);
     }
 
     /**
