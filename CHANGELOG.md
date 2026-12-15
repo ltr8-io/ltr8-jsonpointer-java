@@ -6,5 +6,5 @@ port.
 ## Unreleased
 
 The first release. It reads and writes the JSON Pointers of RFC 6901. It depends on
-ltr8-unicode-units, by which it counts a text's code points against its length limits, judges
+ltr8-unicode-units 1.0.0, by which it counts a text's code points against its length limits, judges
 them, and quotes the text in a refusal's message.
