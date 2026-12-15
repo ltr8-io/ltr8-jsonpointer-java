@@ -73,6 +73,8 @@ units, over a `CharSequence`, and octets over a `byte[]`:
 | `START` | a non-empty pointer whose first character is not `/` | its first character |
 | `ESCAPE` | a `~` not followed by `0` or `1`, the end included | the `~` (in the fragment, the `%` of a `%7E`) |
 
+A minor version may add a reason; a caller that matches every reason keeps a default arm.
+
 A refusal's message quotes the text as every ltr8 library quotes text it refused, by ltr8-unicode-units' quotation:
 in double quotes, its first 40 code points, each control, separator and invisible character escaped, and `...` where
 more follow. Octets are quoted as the text UTF-8 decodes them to, each maximal subpart of an ill-formed sequence one
@@ -103,6 +105,7 @@ and one of n or fewer is within the limit with none read, so the cost does not g
 refusal is a `JsonPointerConstraintException` and no `JsonPointerSyntaxException`; both are an
 `IllegalArgumentException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH` where a caller has set
 a `minLength`, and its message states the limit, as `is longer than maxLength, 1024 code points`.
+A minor version may add a constraint; a caller that matches every constraint keeps a default arm.
 
 **To tell a text too long from one that is no pointer** where `tryParse` is empty or `isValid` false, `parse` the text
 and catch the one exception or the other, or give a read a `JsonPointerRefusal`
