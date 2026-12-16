@@ -17,6 +17,7 @@ package io.ltr8.jsonpointer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -84,6 +85,7 @@ class RefusalHoldsNothingOfTheTextTest {
         int refusals = 0;
         for (Refused refused : REFUSED) {
             for (RuntimeException thrown : refusals(refused)) {
+                assertInstanceOf(JsonPointerException.class, thrown, thrown::getMessage);
                 assertNull(thrown.getCause(), thrown::getMessage);
                 assertEquals(0, thrown.getSuppressed().length, thrown::getMessage);
                 for (String said : said(thrown)) {
@@ -108,11 +110,15 @@ class RefusalHoldsNothingOfTheTextTest {
         assertEquals(273, refusals);
     }
 
-    /** The fields an exception keeps are the reason and the index, or the constraint, none of the text. */
+    /**
+     * The fields an exception keeps are the reason and the index, or the constraint and its figure, none of the text,
+     * and their base keeps none.
+     */
     @Test
     void anExceptionKeepsNoFieldOfTheText() {
         assertEquals(Set.of("Reason reason", "int index"), fields(JsonPointerSyntaxException.class));
-        assertEquals(Set.of("Constraint constraint"), fields(JsonPointerConstraintException.class));
+        assertEquals(Set.of("Constraint constraint", "int limit"), fields(JsonPointerConstraintException.class));
+        assertEquals(Set.of(), fields(JsonPointerException.class));
     }
 
     @Test

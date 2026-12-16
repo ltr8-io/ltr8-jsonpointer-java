@@ -150,7 +150,7 @@ class JsonPointerParseAllocationTest {
         ledger.none("JsonPointer.isValid refused", () -> sink = JsonPointer.isValid(REFUSED));
         ledger.none("the empty pointer", () -> sink = JsonPointer.parse(""));
         ledger.throwsExactly("JsonPointer.parse refused for its length", JsonPointerConstraintException.class,
-                () -> sink = JsonPointer.parse(LONG), 2888);
+                () -> sink = JsonPointer.parse(LONG), 2896);
         ledger.none("JsonPointer.tryParse refused for its length", () -> sink = JsonPointer.tryParse(LONG_BUILDER));
         ledger.none("JsonPointer.isValid refused for its length", () -> sink = JsonPointer.isValid(LONG));
         ledger.none("JsonPointer.isValid byte[] refused for its length",

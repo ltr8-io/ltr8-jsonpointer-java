@@ -73,7 +73,9 @@ units, over a `CharSequence`, and octets over a `byte[]`:
 | `START` | a non-empty pointer whose first character is not `/` | its first character |
 | `ESCAPE` | a `~` not followed by `0` or `1`, the end included | the `~` (in the fragment, the `%` of a `%7E`) |
 
-A minor version may add a reason; a caller that matches every reason keeps a default arm.
+A minor version may add a reason; a caller that matches every reason keeps a default arm. A new kind of refusal,
+a new subtype of `JsonPointerException`, is a change a caller sees: it breaks a switch over the kinds with no
+`default`.
 
 A refusal holds nothing of the text, and is safe to log: no character or octet of it and nothing made from it, in its
 message, its accessors or a cause, of which it has none. Its message states the reason and the index, as
@@ -102,15 +104,28 @@ each maximal subpart of an ill-formed sequence one: `E2 82`, a character cut sho
 A text past its limit is refused for that, whatever else is wrong with it. A code point is at most two `char`s and four
 octets, so a limit of n code points reads at most 2n `char`s or 4n octets: a text of more is refused with none read,
 and one of n or fewer is within the limit with none read, so the cost does not grow with the text. The
-refusal is a `JsonPointerConstraintException` and no `JsonPointerSyntaxException`; both are an
-`IllegalArgumentException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH` where a caller has set
-a `minLength`, and its message states the limit, as `the text is longer than maxLength, 1024 code points`.
-A minor version may add a constraint; a caller that matches every constraint keeps a default arm.
+refusal is a `JsonPointerConstraintException` and no `JsonPointerSyntaxException`; both are a
+`JsonPointerException`, an `IllegalArgumentException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or
+`MIN_LENGTH` where a caller has set a `minLength`, its `limit()` is that option's figure, in code points, and its
+message states the limit, as `the text is longer than maxLength, 1024 code points`.
+A minor version may add a constraint; a caller that matches every constraint keeps a default arm, and a new kind of
+refusal breaks a switch over the kinds with no `default`.
 
 **To tell a text too long from one that is no pointer** where `tryParse` is empty or `isValid` false, `parse` the text
-and catch the one exception or the other, or build the parser with a `JsonPointerRefusal`
+and catch `JsonPointerException`, sealed over the two, or build the parser with a `JsonPointerRefusal`
 ([below](#the-callers-functions)): it is called at `length` for the one and at `syntax` for the other, and nothing is
-thrown.
+thrown. A switch over the two needs no `default`:
+
+```java
+try {
+    JsonPointer.parse(text);
+} catch (JsonPointerException e) {
+    switch (e) {
+        case JsonPointerSyntaxException syntax -> System.err.println(syntax.reason() + " at " + syntax.index());
+        case JsonPointerConstraintException length -> System.err.println(length.constraint() + " " + length.limit());
+    }
+}
+```
 
 **To raise it**, a caller makes a parser, up to the greatest limit of the table:
 
@@ -260,7 +275,7 @@ For a form that returns a `boolean`, the figure is everything it allocates. A th
 message and its stack trace, most of it the stack trace, which grows with the caller's stack: these were measured
 with the parse called from a frame 103 deep.
 
-A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 2,888.
+A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 2,896.
 
 The text is read by index and never copied short of a token or a refusal, so a whole text, a range `[from, to)`, a
 `CharSequence` that is not a `String` and a range of octets cost the same on success; each is measured.

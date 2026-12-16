@@ -32,13 +32,14 @@ package io.ltr8.jsonpointer;
  * caller's own buffer. Over a {@link CharSequence} it counts {@code char}s, UTF-16 code units; over octets it counts
  * octets.
  */
-public final class JsonPointerSyntaxException extends IllegalArgumentException {
+public final class JsonPointerSyntaxException extends JsonPointerException {
 
     private static final long serialVersionUID = 1L;
 
     /**
      * What was wrong with the text, with the index each reports. A minor version may add a reason;
-     * a caller that matches every reason keeps a default arm.
+     * a caller that matches every reason keeps a default arm. A new kind of refusal, a new subtype of
+     * {@link JsonPointerException}, is a change a caller sees: it breaks a switch over the kinds with no default.
      */
     public enum Reason {
 

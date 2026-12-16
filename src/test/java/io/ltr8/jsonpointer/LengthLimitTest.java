@@ -193,6 +193,26 @@ class LengthLimitTest {
                 message(() -> JsonPointer.parseFragment(past.repeat(8))));
     }
 
+    @Test
+    void aRefusalCarriesTheLimitInForceAsData() {
+        JsonPointerParser<JsonPointer> parser = JsonPointer.parser().minLength(3).maxLength(5).build();
+        assertEquals(5, refused(() -> parser.parse("/abcde")).limit());
+        assertEquals(3, refused(() -> parser.parse("xx/abcde", 2, 4)).limit());
+        assertEquals(5, refused(() -> parser.parse("xx/abcde".getBytes(StandardCharsets.US_ASCII), 2, 8)).limit());
+        String past = "a".repeat(1_025);
+        assertEquals(1_024, refused(() -> JsonPointer.parse(past)).limit());
+        assertEquals(8_192, refused(() -> JsonPointer.parseFragment(past.repeat(8))).limit());
+        JsonPointerRefusal<Object> told = JsonPointerRefusal.of((t, f, e, reason, index) -> reason,
+                (t, f, e, constraint, limit) -> List.of(constraint, limit));
+        assertEquals(List.of(JsonPointerConstraintException.Constraint.MAX_LENGTH, 7), JsonPointer.parser().maxLength(7)
+                .reading(JsonPointerValue.of(() -> "", (value, token, from, to) -> value), told).build()
+                .parse("/abcdefgh"));
+    }
+
+    private static JsonPointerConstraintException refused(Supplier<JsonPointer> parse) {
+        return assertThrows(JsonPointerConstraintException.class, parse::get);
+    }
+
     private static String message(Supplier<JsonPointer> parse) {
         return assertThrows(JsonPointerConstraintException.class, parse::get).getMessage();
     }

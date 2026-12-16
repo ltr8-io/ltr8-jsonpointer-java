@@ -5,6 +5,12 @@ port.
 
 ## Unreleased
 
+- Added (ltr8-io/ltr8-jsonpointer#42): `JsonPointerException`, sealed over `JsonPointerSyntaxException` and
+  `JsonPointerConstraintException`, which now extend it; a caller catches it and switches over the two with no
+  `default`, or catches `IllegalArgumentException` as before. A new kind is a change a caller sees.
+- Added (ltr8-io/ltr8-jsonpointer#42): `JsonPointerConstraintException.limit()`, the figure of the `minLength` or
+  `maxLength` that refused the text, which was in the message alone.
+
 **What breaks** (ltr8-io/ltr8-jsonpointer#37): a parser's builder binds the value function and the refusal, and a
 parser takes them nowhere else. `JsonPointerParser<T>` is generic in what it returns; `JsonPointer.parser()` and
 `fragmentParser()` are a `JsonPointerParser.Builder<JsonPointer>`, and `reading(value, refusal)` makes either a
