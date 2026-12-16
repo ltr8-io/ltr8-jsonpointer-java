@@ -325,7 +325,9 @@ the same on every run; compiled code only allocates less, because C2's escape an
 JDK 26 and later the JDK's decoder, through which a token read from octets or from a fragment's percent-encoding is
 made, allocates a `String` of its own and drops it, 24 bytes a token; the figures count it as the value's.
 
-`JsonPointerParseAllocationTest` holds every figure exactly. `./gradlew parseAllocation` runs it, and `test` runs it.
+`JsonPointerParseAllocationTest` holds every figure as a ceiling, and a figure of zero to zero: a call fails it only by
+allocating more, since a figure guards against a regression and a JDK that allocates less has made none.
+`./gradlew parseAllocation` runs it, and `test` runs it.
 
 ## Speed
 
