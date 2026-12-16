@@ -278,7 +278,7 @@ class HubVectorsTest {
                 return differences;
             }
             made(tokens, differences);
-            // A value is written whatever the length of its text, which the greatest limit reads again.
+            // A value is written whatever the length of its text, which the greatest bound reads again.
             Reads again = new ParserReads(fragment ? JsonPointer.fragmentParser().maxLength(65_536)
                     : JsonPointer.parser().maxLength(8_192));
             for (JsonPointer pointer : List.of(JsonPointer.of(tokens.toArray(String[]::new)), JsonPointer.of(tokens),

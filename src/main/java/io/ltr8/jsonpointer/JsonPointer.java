@@ -115,7 +115,7 @@ public final class JsonPointer {
     // ---- The text, §3 ----
 
     /**
-     * The options of a parser of a pointer's text, for a limit on its length other than the 1,024 code points every
+     * The options of a parser of a pointer's text, for a bound on its length other than the 1,024 code points every
      * read here holds it to, or for a value and a refusal of the caller's own ({@link JsonPointerParser.Builder#reading}).
      * Without them, the parser makes a pointer with {@link JsonPointerValue#pointer()} and refuses with
      * {@link JsonPointerRefusal#throwing()}.
@@ -206,7 +206,7 @@ public final class JsonPointer {
     // ---- The fragment, §6 ----
 
     /**
-     * The options of a parser of a fragment, for a limit on its length other than the 8,192 code points every read
+     * The options of a parser of a fragment, for a bound on its length other than the 8,192 code points every read
      * here holds it to, or for a value and a refusal of the caller's own, as {@link #parser()} takes them.
      */
     public static JsonPointerParser.Builder<JsonPointer> fragmentParser() {

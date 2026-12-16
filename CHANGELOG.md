@@ -45,12 +45,12 @@ it passed itself, with ltr8-unicode-units' `Quote.of`.
 
 - Changed: `JsonPointerRefusal.length` has no default, which threw, and `JsonPointerRefusal` is no longer a
   functional interface, since a lambda of `syntax` alone threw `JsonPointerConstraintException` for a text past
-  the limit every parser has.
+  the bound every parser has.
 - Added: `JsonPointerRefusal.of`, `JsonPointerRefusal.SyntaxFunction` and `JsonPointerRefusal.LengthFunction`.
 - Changed: no message of `JsonPointerSyntaxException` or `JsonPointerConstraintException` quotes the text. A
   message states the reason and the index, or the bound. No public member is removed: neither exception had an
   accessor of the text.
 
 The first release. It reads and writes the JSON Pointers of RFC 6901. It depends on
-ltr8-unicode-units 1.0.0, by which it counts a text's code points against its length limits and judges
+ltr8-unicode-units 1.0.0, by which it counts a text's code points against its length bounds and judges
 them. A refusal holds nothing of the text, and is safe to log.

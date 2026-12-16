@@ -22,7 +22,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A parser of JSON Pointers in one form, with a limit on the length of the text it takes, and the value function and
+ * A parser of JSON Pointers in one form, with a bound on the length of the text it takes, and the value function and
  * refusal it answers with: of the pointer's text from {@link JsonPointer#parser()}, and of a URI fragment identifier
  * from {@link JsonPointer#fragmentParser()}. {@link JsonPointer}'s {@code parse} and {@code parseFragment},
  * {@code tryParse} and {@code isValid} are the reads of a parser of the defaults. Immutable, and safe to share between
@@ -33,7 +33,7 @@ import java.util.Optional;
  * decode to, each maximal subpart of an ill-formed sequence one. A range is held to its own length.
  *
  * <table>
- * <caption>The limits of each form, in code points</caption>
+ * <caption>The bounds of each form, in code points</caption>
  * <tr><th></th><th>{@code maxLength} by default</th><th>The greatest {@code maxLength}</th></tr>
  * <tr><td>{@link JsonPointer#parser()}</td><td>1,024</td><td>8,192</td></tr>
  * <tr><td>{@link JsonPointer#fragmentParser()}</td><td>8,192</td><td>65,536</td></tr>
@@ -56,7 +56,7 @@ public final class JsonPointerParser<T> {
 
     private static final int DEFAULT_TEXT_LENGTH = 1_024;
     private static final int DEFAULT_FRAGMENT_LENGTH = 8_192;
-    /** How many times its default a limit may be set to. */
+    /** How many times its default a bound may be set to. */
     private static final int UPPER_BOUND = 8;
 
     /** The parsers behind {@link JsonPointer}'s own reads. */
@@ -166,7 +166,7 @@ public final class JsonPointerParser<T> {
     /**
      * What the value function folds of the tokens of the pointer {@code text} holds, from its
      * {@link JsonPointerValue#start()}, and otherwise what the refusal answers: as {@link JsonPointer#parse} or
-     * {@link JsonPointer#parseFragment} reads, under this parser's limits. The whole text is judged before the value
+     * {@link JsonPointer#parseFragment} reads, under this parser's bounds. The whole text is judged before the value
      * function is first called, and whatever either function returns or throws is the parse's. With the builder's
      * defaults it is the pointer, and a refusal throws.
      *

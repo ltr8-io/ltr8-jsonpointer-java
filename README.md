@@ -59,7 +59,7 @@ octets are the pointer's text: `%2F` is a `/` and separates tokens, and `%7E30` 
 written with the fewest percent-encodings, in upper case, as RFC 3986 §2.1 recommends, so it may differ from the
 spelling read; `JsonPointer.parseFragment("/%61").fragment()` is `/a`.
 
-A text is held to [a length](#the-limit-on-a-texts-length) before anything else is judged of it. It is then
+A text is held to [a length](#the-bound-on-a-texts-length) before anything else is judged of it. It is then
 judged in layers, and the refusal is the first in text order of the lowest layer that refuses: the
 fragment's grammar, read only in the fragment form; then the encoding; then the pointer. A refusal is a
 `JsonPointerSyntaxException` with a reason and an index into the caller's sequence, which counts `char`s, UTF-16
@@ -87,7 +87,7 @@ value (`arrayIndex`) is from 0 to 2<sup>53</sup> - 1, the greatest integer every
 JavaScript's included; past it, and for a token that is not an index, the value is -1. `isAfterLast` is the token
 `-`.
 
-## The limit on a text's length
+## The bound on a text's length
 
 Every read holds its text to a maximum length:
 
@@ -96,14 +96,14 @@ Every read holds its text to a maximum length:
 | a pointer's text, by `JsonPointer.parse`, `tryParse`, `isValid` and a parser from `JsonPointer.parser()` | 1,024 | 8,192 | code points of the text |
 | a fragment, by `parseFragment`, `tryParseFragment`, `isValidFragment` and a parser from `JsonPointer.fragmentParser()` | 8,192 | 65,536 | code points of the text |
 
-The limits are this library's: RFC 6901 bounds no pointer, and RFC 3986 no fragment. The length is of the text as it is
+The bounds are this library's: RFC 6901 bounds no pointer, and RFC 3986 no fragment. The length is of the text as it is
 written, or of the range where one is read: `~0` is two code points, and in a fragment `%C3%A9` is six. A character
 beyond U+FFFF counts one, and so does a lone surrogate. Over octets the length is the code points they decode to,
 each maximal subpart of an ill-formed sequence one: `E2 82`, a character cut short, is one.
 
-A text past its limit is refused for that, whatever else is wrong with it. A code point is at most two `char`s and four
-octets, so a limit of n code points reads at most 2n `char`s or 4n octets: a text of more is refused with none read,
-and one of n or fewer is within the limit with none read, so the cost does not grow with the text. The
+A text past its bound is refused for that, whatever else is wrong with it. A code point is at most two `char`s and four
+octets, so a bound of n code points reads at most 2n `char`s or 4n octets: a text of more is refused with none read,
+and one of n or fewer is within the bound with none read, so the cost does not grow with the text. The
 refusal is a `JsonPointerConstraintException` and no `JsonPointerSyntaxException`; both are a
 `JsonPointerParserException`, an `IllegalArgumentException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or
 `MIN_LENGTH` where a caller has set a `minLength`, its `bound()` is that option's figure, in code points, and its
@@ -127,7 +127,7 @@ try {
 }
 ```
 
-**To raise it**, a caller makes a parser, up to the greatest limit of the table:
+**To raise it**, a caller makes a parser, up to the greatest bound of the table:
 
 ```java
 JsonPointerParser<JsonPointer> longer = JsonPointer.parser().maxLength(4_096).build();
@@ -137,10 +137,10 @@ JsonPointerParser<JsonPointer> fragments = JsonPointer.fragmentParser().maxLengt
 
 A `JsonPointerParser` is immutable, and has each read of its form: `parse`, `tryParse` and `isValid`. Its
 options are `maxLength` and `minLength`, which is 0 unless it is set. A `maxLength` of 0 takes the empty pointer alone.
-Options no text could meet, or past the greatest limit, are refused by `build()` with an `IllegalArgumentException`.
+Options no text could meet, or past the greatest bound, are refused by `build()` with an `IllegalArgumentException`.
 
-There is no way to say no limit. A pointer longer than 8,192 code points takes a parser of the caller's own, whose tokens
-`JsonPointer.of` makes a pointer of: **making a pointer from its tokens and writing one are not limited**, so a text
+There is no way to say no bound. A pointer longer than 8,192 code points takes a parser of the caller's own, whose tokens
+`JsonPointer.of` makes a pointer of: **making a pointer from its tokens and writing one are not bounded**, so a text
 written may be longer than a read takes. Nor are the functions over a token, `arrayIndex` among them.
 
 ## Use
@@ -197,9 +197,9 @@ the result or throws; what it returns is not judged again. `tryParse` folds with
 answers a refusal empty itself, never calling the parser's refusal; a fold that returns null is empty there too, and
 null from `parse`. `isValid` calls neither function.
 
-A text past [the limit on its length](#the-limit-on-a-texts-length) goes to the refusal's `length`, with the constraint and
+A text past [the bound on its length](#the-bound-on-a-texts-length) goes to the refusal's `length`, with the constraint and
 its bound. Both methods are the caller's to answer, and neither throws unless the caller's does: every parser has a
-limit, so a refusal that answered only `syntax` would be thrown at for a long text.
+bound, so a refusal that answered only `syntax` would be thrown at for a long text.
 `JsonPointerRefusal.of(syntax, length)` makes one of two lambdas:
 
 ```java
@@ -334,10 +334,10 @@ is never handed to a caller's function and a pointer's array is sized once. A to
 `String` of its own: in place, the fold copies nothing. A writer into a `byte[]` counts its octets only where the
 array's room from the offset could be short of the longest text the tokens might make.
 
-The limit on a text's length costs a text of up to the limit in `char`s or octets nothing, since a code point is at
-least one of either. Between that and twice the limit in `char`s, a `String` is counted by the JDK's own
+The bound on a text's length costs a text of up to the bound in `char`s or octets nothing, since a code point is at
+least one of either. Between that and twice the bound in `char`s, a `String` is counted by the JDK's own
 `codePointCount`, and any other sequence is read as far as tells whether enough of its `char`s are pairs; octets are
-read up to four times the limit, as far as tells.
+read up to four times the bound, as far as tells.
 
 Nanoseconds a call, median of 14 timed runs over two JVMs, each entry in a JVM of its own, cycling through 1,024
 distinct pointers of four tokens and 43 to 47 characters, such as `/definitions/address7/properties/street_name`,

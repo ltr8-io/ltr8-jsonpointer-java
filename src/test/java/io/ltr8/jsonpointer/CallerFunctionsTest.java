@@ -497,7 +497,7 @@ class CallerFunctionsTest {
         assertEquals("read", parser.parse("/a"));
     }
 
-    /** A refusal of lambdas answers a text past the limit, as its caller wrote it, and nothing is thrown. */
+    /** A refusal of lambdas answers a text past the bound, as its caller wrote it, and nothing is thrown. */
     @Test
     void aRefusalOfLambdasNeverThrowsForALongText() {
         List<Seen> seen = new ArrayList<>();
