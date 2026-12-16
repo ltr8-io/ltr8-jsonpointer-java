@@ -21,8 +21,9 @@ import java.util.Objects;
 
 /**
  * Answers a parse's refusal, given as arguments and not as an exception: what a parse calls in place of throwing, so
- * that the caller decides what a refusal is. It returns the parse's result or throws: the caller's own exception, or
- * a value the caller reads as refused. What it returns is not judged again.
+ * that the caller decides what a refusal is, and bound to a parser by {@link JsonPointerParser.Builder#reading}. It
+ * returns the parse's result or throws: the caller's own exception, or a value the caller reads as refused. What it
+ * returns is not judged again.
  *
  * <p>It answers a text that is no pointer at {@link #syntax}, and a text of a length the parser does not take at
  * {@link #length}. Both are the caller's to answer, and neither throws unless the caller's does: every parser has a

@@ -15,21 +15,36 @@
  */
 package io.ltr8.jsonpointer;
 
+import java.util.Objects;
+import java.util.function.Supplier;
+
 /**
- * Makes the value of a pointer a parse admits one reference token at a time, from the value the tokens before it
- * made: given to a parse in place of building a {@link JsonPointer}, so that the caller decides what is built. A
- * parse given a start value calls it once for each token, in order, and returns what the last call returns, or the
- * start value for the empty pointer. It is a fold: the value can be a node of the caller's document that each token
- * steps into, so that a pointer is evaluated as it is read.
+ * Makes the value of a pointer a parse admits, one reference token at a time, from the value the tokens before it
+ * made: bound to a parser by {@link JsonPointerParser.Builder#reading}, so that the caller decides what is built. It
+ * is a fold. A parse begins from a start value, the value of the empty pointer, calls {@link #token} once for each
+ * token, in order, and returns what the last call returns, or the start value for the empty pointer. The value can
+ * be a node of the caller's document that each token steps into, so that a pointer is evaluated as it is read.
  *
- * <p>The whole text is judged before the first call, so a refused text is never handed a token. A function that
- * captures nothing serves every call, and where it allocates nothing, neither does the parse over a
- * {@link CharSequence} of tokens that need no decoding.
+ * <p>A parse given a start value begins from it: the document a pointer is evaluated in is given so, to each parse.
+ * A parse given none begins from {@link #start()}, called once for the parse, after the text is judged and before
+ * the first token: a value function whose fold changes its value makes a new one there, so that no two parses share
+ * it.
+ *
+ * <p>The whole text is judged before {@code start} or {@code token} is first called, so a refused text calls neither.
+ * A function that captures nothing serves every parse, and where it allocates nothing, neither does the parse over a
+ * {@link CharSequence} of tokens that need no decoding. {@link #of} makes one of two lambdas, and {@link #pointer()}
+ * is the one that makes a {@link JsonPointer}.
  *
  * @param <T> the value the parse returns
  */
-@FunctionalInterface
 public interface JsonPointerValue<T> {
+
+    /**
+     * The value of the empty pointer, which the first token is given, for a parse given no start value: called once
+     * for each such parse, so that it may return a new value each time. What it returns, null included, is the
+     * value the first token is given, and the parse's result where there is none.
+     */
+    T start();
 
     /**
      * The value after {@code token}'s characters over {@code [from, to)}, given {@code value}, the value of the tokens
@@ -41,4 +56,43 @@ public interface JsonPointerValue<T> {
      * returns, null included, is the value the next token is given.
      */
     T token(T value, CharSequence token, int from, int to);
+
+    /**
+     * The value function whose start is {@code start}'s value and whose fold is {@code token}.
+     *
+     * @throws NullPointerException if a function is null
+     */
+    static <T> JsonPointerValue<T> of(Supplier<? extends T> start, TokenFunction<T> token) {
+        Objects.requireNonNull(start, "start");
+        Objects.requireNonNull(token, "token");
+        return new JsonPointerValue<>() {
+
+            @Override
+            public T start() {
+                return start.get();
+            }
+
+            @Override
+            public T token(T value, CharSequence text, int from, int to) {
+                return token.token(value, text, from, to);
+            }
+        };
+    }
+
+    /**
+     * The value function {@link JsonPointer#parse(CharSequence)} reads with: the pointer of its start value's tokens
+     * and then the text's, so that a parse given no start value, or a null one, reads the text's pointer. A parser
+     * reading with it builds the pointer directly, its array of tokens sized once, and calls neither method.
+     */
+    static JsonPointerValue<JsonPointer> pointer() {
+        return PointerValue.INSTANCE;
+    }
+
+    /** {@link JsonPointerValue#token}, as a function of its own for {@link #of}. */
+    @FunctionalInterface
+    interface TokenFunction<T> {
+
+        /** As {@link JsonPointerValue#token}. */
+        T token(T value, CharSequence token, int from, int to);
+    }
 }

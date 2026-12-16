@@ -37,15 +37,16 @@ import java.util.Optional;
  * buffer, or octets in a {@code byte[]}, read in place over a range: UTF-8 for the text, ASCII for the fragment. The
  * sequence or array must not change during a call, and nothing retains it after the call returns, save that a
  * pointer parsed from a whole {@code String} holds it as its {@link #text()}. Every function refuses a null argument
- * with a {@link NullPointerException} naming it, save a fold's start value, which is the caller's.
+ * with a {@link NullPointerException} naming it, save the start value of a {@link JsonPointerParser}'s fold, which is
+ * the caller's.
  *
  * <p>Every read here holds its text to a length, judged before anything else: 1,024 code points for a pointer's text and
  * 8,192 for a fragment. A {@link JsonPointerParser}, from {@link #parser()} or {@link #fragmentParser()}, holds another.
  * A pointer made from its tokens may be of any length, and is written whatever its length.
  *
- * <p>Nothing here evaluates a pointer against a document. A caller evaluating one takes the tokens, or reads them
- * with a {@link JsonPointerValue} as they are parsed, and judges a token against an array with {@link #arrayIndex}
- * and {@link #isAfterLast}, §4's rule.
+ * <p>Nothing here evaluates a pointer against a document. A caller evaluating one takes the tokens, or folds them
+ * as they are parsed with a parser reading with a {@link JsonPointerValue}, and judges a token against an array with
+ * {@link #arrayIndex} and {@link #isAfterLast}, §4's rule.
  */
 public final class JsonPointer {
 
@@ -65,7 +66,7 @@ public final class JsonPointer {
     /** Characters unescaped from which a text's builder is sized by a count: eight times it is well within an int. */
     private static final int LONG_TEXT = 1 << 26;
 
-    private final String[] tokens;
+    final String[] tokens;
     /** The text, held from a parse of a whole {@code String} or once {@link #text()} has made it. */
     private String text;
 
@@ -115,10 +116,12 @@ public final class JsonPointer {
 
     /**
      * The options of a parser of a pointer's text, for a limit on its length other than the 1,024 code points every
-     * read here holds it to.
+     * read here holds it to, or for a value and a refusal of the caller's own ({@link JsonPointerParser.Builder#reading}).
+     * Without them, the parser makes a pointer with {@link JsonPointerValue#pointer()} and refuses with
+     * {@link JsonPointerRefusal#throwing()}.
      */
-    public static JsonPointerParser.Builder parser() {
-        return new JsonPointerParser.Builder(false);
+    public static JsonPointerParser.Builder<JsonPointer> parser() {
+        return new JsonPointerParser.Builder<>(false, JsonPointerValue.pointer(), JsonPointerRefusal.throwing());
     }
 
     /**
@@ -200,60 +203,14 @@ public final class JsonPointer {
         return JsonPointerParser.TEXT.isValid(text, from, to);
     }
 
-    /**
-     * What {@code value} makes of the tokens of the pointer {@code text} holds, from {@code start}, and otherwise what
-     * {@code refusal} answers: {@link #parse(CharSequence)} with the caller deciding what is built. The whole text is
-     * judged before {@code value} is first called, and whatever either function returns or throws is the parse's.
-     *
-     * @param start the value of the empty pointer, which the first token is given
-     * @throws NullPointerException if {@code text}, {@code value} or {@code refusal} is null
-     */
-    public static <T> T parse(CharSequence text, T start, JsonPointerValue<T> value, JsonPointerRefusal<T> refusal) {
-        return parse(text, 0, Objects.requireNonNull(text, "text").length(), start, value, refusal);
-    }
-
-    /**
-     * {@link #parse(CharSequence, Object, JsonPointerValue, JsonPointerRefusal)} of the text {@code text} holds over
-     * {@code [from, to)}.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text}, {@code value} or {@code refusal} is null
-     */
-    public static <T> T parse(CharSequence text, int from, int to, T start, JsonPointerValue<T> value,
-            JsonPointerRefusal<T> refusal) {
-        return JsonPointerParser.TEXT.parse(text, from, to, start, value, refusal);
-    }
-
-    /**
-     * {@link #parse(CharSequence, Object, JsonPointerValue, JsonPointerRefusal)} of the UTF-8 octets of {@code text}
-     * over {@code [from, to)}, read as {@link #parse(byte[], int, int)} reads them.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text}, {@code value} or {@code refusal} is null
-     */
-    public static <T> T parse(byte[] text, int from, int to, T start, JsonPointerValue<T> value,
-            JsonPointerRefusal<T> refusal) {
-        return JsonPointerParser.TEXT.parse(text, from, to, start, value, refusal);
-    }
-
-    /**
-     * The text's parse with {@code value} and {@code refusal} bound to it, for a caller that reads many pointers with
-     * the same two functions.
-     *
-     * @throws NullPointerException if an argument is null
-     */
-    public static <T> JsonPointerReader<T> reader(JsonPointerValue<T> value, JsonPointerRefusal<T> refusal) {
-        return JsonPointerParser.TEXT.reader(value, refusal);
-    }
-
     // ---- The fragment, §6 ----
 
     /**
      * The options of a parser of a fragment, for a limit on its length other than the 8,192 code points every read
-     * here holds it to.
+     * here holds it to, or for a value and a refusal of the caller's own, as {@link #parser()} takes them.
      */
-    public static JsonPointerParser.Builder fragmentParser() {
-        return new JsonPointerParser.Builder(true);
+    public static JsonPointerParser.Builder<JsonPointer> fragmentParser() {
+        return new JsonPointerParser.Builder<>(true, JsonPointerValue.pointer(), JsonPointerRefusal.throwing());
     }
 
     /**
@@ -339,50 +296,6 @@ public final class JsonPointer {
     /** Whether {@link #parseFragment(byte[], int, int)} would return a pointer. */
     public static boolean isValidFragment(byte[] text, int from, int to) {
         return JsonPointerParser.FRAGMENT.isValid(text, from, to);
-    }
-
-    /**
-     * {@link #parse(CharSequence, Object, JsonPointerValue, JsonPointerRefusal)} of a fragment, read as
-     * {@link #parseFragment(CharSequence)} reads it.
-     *
-     * @throws NullPointerException if {@code text}, {@code value} or {@code refusal} is null
-     */
-    public static <T> T parseFragment(CharSequence text, T start, JsonPointerValue<T> value,
-            JsonPointerRefusal<T> refusal) {
-        return parseFragment(text, 0, Objects.requireNonNull(text, "text").length(), start, value, refusal);
-    }
-
-    /**
-     * {@link #parseFragment(CharSequence, Object, JsonPointerValue, JsonPointerRefusal)} of the fragment {@code text}
-     * holds over {@code [from, to)}.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text}, {@code value} or {@code refusal} is null
-     */
-    public static <T> T parseFragment(CharSequence text, int from, int to, T start, JsonPointerValue<T> value,
-            JsonPointerRefusal<T> refusal) {
-        return JsonPointerParser.FRAGMENT.parse(text, from, to, start, value, refusal);
-    }
-
-    /**
-     * {@link #parseFragment(CharSequence, Object, JsonPointerValue, JsonPointerRefusal)} of the ASCII octets of
-     * {@code text} over {@code [from, to)}, read as {@link #parseFragment(byte[], int, int)} reads them.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text}, {@code value} or {@code refusal} is null
-     */
-    public static <T> T parseFragment(byte[] text, int from, int to, T start, JsonPointerValue<T> value,
-            JsonPointerRefusal<T> refusal) {
-        return JsonPointerParser.FRAGMENT.parse(text, from, to, start, value, refusal);
-    }
-
-    /**
-     * The fragment's parse with {@code value} and {@code refusal} bound to it.
-     *
-     * @throws NullPointerException if an argument is null
-     */
-    public static <T> JsonPointerReader<T> fragmentReader(JsonPointerValue<T> value, JsonPointerRefusal<T> refusal) {
-        return JsonPointerParser.FRAGMENT.reader(value, refusal);
     }
 
     // ---- §4's array index ----

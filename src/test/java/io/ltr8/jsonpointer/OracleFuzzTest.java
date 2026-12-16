@@ -189,13 +189,17 @@ class OracleFuzzTest {
         }
     }
 
-    private static final JsonPointerValue<List<String>> COLLECT = (tokens, token, from, to) -> {
-        tokens.add(token.subSequence(from, to).toString());
-        return tokens;
-    };
+    private static final JsonPointerValue<List<String>> COLLECT = JsonPointerValue.of(ArrayList::new,
+            (tokens, token, from, to) -> {
+                tokens.add(token.subSequence(from, to).toString());
+                return tokens;
+            });
     private static final JsonPointerRefusal<List<String>> REFUSED = JsonPointerRefusal.of(
             (text, from, to, reason, index) -> List.of("refused", reason.name(), Integer.toString(index)),
             (text, from, to, constraint, limit) -> List.of("refused", constraint.name()));
+    private static final JsonPointerParser<List<String>> TEXT = JsonPointer.parser().reading(COLLECT, REFUSED).build();
+    private static final JsonPointerParser<List<String>> FRAGMENT = JsonPointer.fragmentParser()
+            .reading(COLLECT, REFUSED).build();
 
     static List<String> folded(Verdict verdict) {
         return verdict.tokens() != null ? verdict.tokens()
@@ -209,7 +213,7 @@ class OracleFuzzTest {
         assertEquals(expected.tokens() != null, JsonPointer.isValid(buffer, from, to), label);
         assertEquals(Optional.ofNullable(expected.tokens()).map(JsonPointer::of), JsonPointer.tryParse(buffer, from, to),
                 label);
-        assertEquals(folded(expected), JsonPointer.parse(buffer, from, to, new ArrayList<>(), COLLECT, REFUSED), label);
+        assertEquals(folded(expected), TEXT.parse(buffer, from, to), label);
     }
 
     static void agreeOnOctets(byte[] buffer, int from, int to) {
@@ -217,7 +221,7 @@ class OracleFuzzTest {
         String label = HexFormat.ofDelimiter(" ").formatHex(buffer, from, to);
         assertEquals(expected, verdict(() -> JsonPointer.parse(buffer, from, to)), label);
         assertEquals(expected.tokens() != null, JsonPointer.isValid(buffer, from, to), label);
-        assertEquals(folded(expected), JsonPointer.parse(buffer, from, to, new ArrayList<>(), COLLECT, REFUSED), label);
+        assertEquals(folded(expected), TEXT.parse(buffer, from, to), label);
     }
 
     static void agreeOnFragment(CharSequence buffer, int from, int to) {
@@ -225,8 +229,7 @@ class OracleFuzzTest {
         String label = describe(buffer.subSequence(from, to));
         assertEquals(expected, verdict(() -> JsonPointer.parseFragment(buffer, from, to)), label);
         assertEquals(expected.tokens() != null, JsonPointer.isValidFragment(buffer, from, to), label);
-        assertEquals(folded(expected),
-                JsonPointer.parseFragment(buffer, from, to, new ArrayList<>(), COLLECT, REFUSED), label);
+        assertEquals(folded(expected), FRAGMENT.parse(buffer, from, to), label);
     }
 
     static void agreeOnFragmentOctets(byte[] buffer, int from, int to) {
@@ -234,8 +237,7 @@ class OracleFuzzTest {
         String label = HexFormat.ofDelimiter(" ").formatHex(buffer, from, to);
         assertEquals(expected, verdict(() -> JsonPointer.parseFragment(buffer, from, to)), label);
         assertEquals(expected.tokens() != null, JsonPointer.isValidFragment(buffer, from, to), label);
-        assertEquals(folded(expected),
-                JsonPointer.parseFragment(buffer, from, to, new ArrayList<>(), COLLECT, REFUSED), label);
+        assertEquals(folded(expected), FRAGMENT.parse(buffer, from, to), label);
     }
 
     // ---- The cases ----

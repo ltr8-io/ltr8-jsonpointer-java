@@ -5,6 +5,32 @@ port.
 
 ## Unreleased
 
+**What breaks** (ltr8-io/ltr8-jsonpointer#37): a parser's builder binds the value function and the refusal, and a
+parser takes them nowhere else. `JsonPointerParser<T>` is generic in what it returns; `JsonPointer.parser()` and
+`fragmentParser()` are a `JsonPointerParser.Builder<JsonPointer>`, and `reading(value, refusal)` makes either a
+`Builder<U>`. A caller that passed the two functions to a parse, or bound them in a reader, builds a parser with
+them once and parses with it, giving the start value to the parse; a `JsonPointerValue` lambda becomes
+`JsonPointerValue.of(start, token)`:
+
+```java
+T t = JsonPointer.parse(text, start, value, refusal);       // or: JsonPointer.reader(value, refusal).read(text, start)
+T t = JsonPointer.parser().reading(value, refusal).build().parse(text, start);
+```
+
+- Removed: `JsonPointer.parse` and `parseFragment` of `(text, start, value, refusal)`, of
+  `(text, from, to, start, value, refusal)` and of `(byte[], from, to, start, value, refusal)`, and the same three on
+  `JsonPointerParser`.
+- Removed: `JsonPointer.reader`, `JsonPointer.fragmentReader`, `JsonPointerParser.reader` and `JsonPointerReader`.
+- Added: `JsonPointerParser.Builder.reading(JsonPointerValue, JsonPointerRefusal)`, and
+  `JsonPointerParser.parse(CharSequence, Object)`, `parse(CharSequence, int, int, Object)` and
+  `parse(byte[], int, int, Object)`, which fold from the start value given.
+- Added: `JsonPointerValue.start()`, the start of a parse given none, called once a parse; `JsonPointerValue.of`
+  and `JsonPointerValue.TokenFunction`, since `JsonPointerValue` is no longer a functional interface; and
+  `JsonPointerValue.pointer()`, the value function of the default.
+- Changed: a parser's `parse` returns `T` and its `tryParse` an `Optional<T>`, which folds with the bound value
+  function and answers a refusal empty without calling the bound refusal. `JsonPointer.parse`, `tryParse`, `isValid`
+  and their fragment forms are unchanged.
+
 **What breaks** (ltr8-io/ltr8-jsonpointer#31): every method of a refusal is required, and a refusal holds
 nothing of the text. Compile again; where a lambda was given as a `JsonPointerRefusal`, give
 `JsonPointerRefusal.of(syntax, length)`, which takes one function for each kind; a class that implements
