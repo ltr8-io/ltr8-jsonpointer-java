@@ -45,7 +45,9 @@ request such a message names is that repository's (`litterat/ltr8-io-tson-java#N
 
 **The value is the library's own `JsonPointer`.** The JDK has no type for a JSON Pointer: `java.net.URI` hands back a
 fragment as text, and nothing in the JDK reads it to tokens. `JsonPointer` is immutable and equal by its tokens, and
-holds the functions over it as its static members.
+holds the functions over it as its static members. `JsonPointer.parser()` and `fragmentParser()` build a
+`JsonPointerParser<T>`, whose builder binds the caller's functions (`reading`): a `JsonPointerValue` that folds the
+tokens and a `JsonPointerRefusal` that answers a refusal. A parser takes them nowhere else.
 
 ## Build
 
@@ -168,8 +170,20 @@ and moves no other port's number. Only Gradle's own plugins take part; the uploa
 Each is easy to break silently; the test that holds it is named.
 
 - **The whole text is judged before any token is walked.** `PointerScanner` makes two passes, so a refused text is
-  never handed to a caller's `JsonPointerValue`, and a pointer's array is sized once
-  (`CallerFunctionsTest.aRefusedTextIsNeverHandedAToken`).
+  never handed to a caller's `JsonPointerValue`, whose `start()` is not called for it either, and a pointer's array is
+  sized once (`CallerFunctionsTest.aRefusedTextIsNeverHandedAToken`).
+- **A parser holds no value it folds.** The start is the parse's argument, or the value function's `start()`, called
+  once a parse given none; a start bound to the parser would be shared by every parse and every thread
+  (`CallerFunctionsTest.aParseGivenNoStartBeginsFromAFreshValueOfTheValueFunction`, `aParseGivenAStartBeginsFromIt`).
+- **`JsonPointerValue.pointer()` is recognised by identity** and the pointer built directly, its array sized once;
+  folded through `child` it would copy the array at each token. The two agree, from a start of its own included
+  (`CallerFunctionsTest.thePointerValueReadsThePointerAfterItsStartsTokens`, `JsonPointerParseAllocationTest`).
+- **`tryParse` folds with the parser's value function and never calls its refusal**, which might throw, and
+  `isValid` calls neither (`CallerFunctionsTest.tryParseFoldsWithTheBoundValueAndNeverCallsTheBoundRefusal`,
+  `isValidCallsNeitherFunction`).
+- **`reading` copies the builder, and leaves the one it is called on as it was**: a builder changed in place to
+  `Builder<U>` would leave a `Builder<T>` reference that builds a parser of `U`, unchecked
+  (`CallerFunctionsTest.readingLeavesTheBuilderItIsCalledOnAsItWas`).
 - **A text's length is judged before anything else of it**, and is its code points, a lone surrogate one; of octets,
   the code points they decode to, each maximal subpart of an ill-formed sequence one. Every limit is the library's
   own, so none is counted in octets. ltr8-unicode-units' `CodePoints.isShorterThan` and `CodePoints.isLongerThan`
@@ -220,7 +234,9 @@ Each is easy to break silently; the test that holds it is named.
   is a new row.
 - **No method of `JsonPointerRefusal` has a default**: one that threw would compile as a lambda and then throw at a
   text past the default length limit. `JsonPointerRefusal.of` takes one lambda a kind. `PublicSurfaceTest` and
-  `CallerFunctionsTest.aRefusalOfLambdasNeverThrowsForALongText`.
+  `CallerFunctionsTest.aRefusalOfLambdasNeverThrowsForALongText`. Nor has `JsonPointerValue`: a `start()` that
+  answered null by default would compile a fold as a lambda that then answers null for the empty pointer.
+  `JsonPointerValue.of` takes a lambda of each (`PublicSurfaceTest`).
 - **The public surface is the one the hub's `docs/surface.md` names**, and nothing else is public, the module
   requiring `java.base` and `io.ltr8.unicode.units` alone, neither transitively (`PublicSurfaceTest`). A member added
   or renamed is a change at the hub first.
