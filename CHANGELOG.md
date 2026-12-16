@@ -5,6 +5,12 @@ port.
 
 ## Unreleased
 
+- Added (ltr8-io/ltr8-jsonpointer#42): `JsonPointerParserException`, sealed over `JsonPointerSyntaxException` and
+  `JsonPointerConstraintException`, which now extend it; a caller catches it and switches over the two with no
+  `default`, or catches `IllegalArgumentException` as before. A new kind is a change a caller sees.
+- Added (ltr8-io/ltr8-jsonpointer#42): `JsonPointerConstraintException.bound()`, the figure of the `minLength` or
+  `maxLength` that refused the text, which was in the message alone.
+
 **What breaks** (ltr8-io/ltr8-jsonpointer#37): a parser's builder binds the value function and the refusal, and a
 parser takes them nowhere else. `JsonPointerParser<T>` is generic in what it returns; `JsonPointer.parser()` and
 `fragmentParser()` are a `JsonPointerParser.Builder<JsonPointer>`, and `reading(value, refusal)` makes either a
@@ -39,12 +45,12 @@ it passed itself, with ltr8-unicode-units' `Quote.of`.
 
 - Changed: `JsonPointerRefusal.length` has no default, which threw, and `JsonPointerRefusal` is no longer a
   functional interface, since a lambda of `syntax` alone threw `JsonPointerConstraintException` for a text past
-  the limit every parser has.
+  the bound every parser has.
 - Added: `JsonPointerRefusal.of`, `JsonPointerRefusal.SyntaxFunction` and `JsonPointerRefusal.LengthFunction`.
 - Changed: no message of `JsonPointerSyntaxException` or `JsonPointerConstraintException` quotes the text. A
-  message states the reason and the index, or the limit. No public member is removed: neither exception had an
+  message states the reason and the index, or the bound. No public member is removed: neither exception had an
   accessor of the text.
 
 The first release. It reads and writes the JSON Pointers of RFC 6901. It depends on
-ltr8-unicode-units 1.0.0, by which it counts a text's code points against its length limits and judges
+ltr8-unicode-units 1.0.0, by which it counts a text's code points against its length bounds and judges
 them. A refusal holds nothing of the text, and is safe to log.

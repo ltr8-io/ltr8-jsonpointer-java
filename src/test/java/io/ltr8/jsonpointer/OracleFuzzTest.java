@@ -196,7 +196,7 @@ class OracleFuzzTest {
             });
     private static final JsonPointerRefusal<List<String>> REFUSED = JsonPointerRefusal.of(
             (text, from, to, reason, index) -> List.of("refused", reason.name(), Integer.toString(index)),
-            (text, from, to, constraint, limit) -> List.of("refused", constraint.name()));
+            (text, from, to, constraint, bound) -> List.of("refused", constraint.name()));
     private static final JsonPointerParser<List<String>> TEXT = JsonPointer.parser().reading(COLLECT, REFUSED).build();
     private static final JsonPointerParser<List<String>> FRAGMENT = JsonPointer.fragmentParser()
             .reading(COLLECT, REFUSED).build();

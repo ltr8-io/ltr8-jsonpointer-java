@@ -58,7 +58,8 @@ class PublicSurfaceTest {
                 }
             }
         }
-        assertEquals(Set.of("JsonPointer", "JsonPointerSyntaxException", "JsonPointerSyntaxException$Reason",
+        assertEquals(Set.of("JsonPointer", "JsonPointerParserException", "JsonPointerSyntaxException",
+                "JsonPointerSyntaxException$Reason",
                 "JsonPointerConstraintException", "JsonPointerConstraintException$Constraint", "JsonPointerParser",
                 "JsonPointerParser$Builder", "JsonPointerValue", "JsonPointerValue$TokenFunction", "JsonPointerRefusal",
                 "JsonPointerRefusal$SyntaxFunction", "JsonPointerRefusal$LengthFunction"), exported);
@@ -141,10 +142,12 @@ class PublicSurfaceTest {
 
     @Test
     void theExceptionsHaveExactlyTheSettledMembers() {
+        assertEquals(Set.of(), publicMembers(JsonPointerParserException.class));
+        assertEquals(IllegalArgumentException.class, JsonPointerParserException.class.getSuperclass());
         assertEquals(Set.of("reason()", "index()"), publicMembers(JsonPointerSyntaxException.class));
-        assertEquals(IllegalArgumentException.class, JsonPointerSyntaxException.class.getSuperclass());
-        assertEquals(Set.of("constraint()"), publicMembers(JsonPointerConstraintException.class));
-        assertEquals(IllegalArgumentException.class, JsonPointerConstraintException.class.getSuperclass());
+        assertEquals(JsonPointerParserException.class, JsonPointerSyntaxException.class.getSuperclass());
+        assertEquals(Set.of("constraint()", "bound()"), publicMembers(JsonPointerConstraintException.class));
+        assertEquals(JsonPointerParserException.class, JsonPointerConstraintException.class.getSuperclass());
         assertEquals(List.of(JsonPointerConstraintException.Constraint.MIN_LENGTH,
                 JsonPointerConstraintException.Constraint.MAX_LENGTH),
                 List.of(JsonPointerConstraintException.Constraint.values()));
@@ -157,13 +160,35 @@ class PublicSurfaceTest {
                 JsonPointerSyntaxException.Reason.ESCAPE), List.of(JsonPointerSyntaxException.Reason.values()));
     }
 
+    /**
+     * The base is sealed over the two kinds, so a switch over it needs no default; this one compiles only while they are
+     * the kinds it permits.
+     */
+    @Test
+    void theBaseIsSealedOverTheTwoKinds() {
+        assertTrue(JsonPointerParserException.class.isSealed());
+        assertTrue(Modifier.isAbstract(JsonPointerParserException.class.getModifiers()));
+        assertEquals(List.of(JsonPointerSyntaxException.class, JsonPointerConstraintException.class),
+                List.of(JsonPointerParserException.class.getPermittedSubclasses()));
+        assertEquals("syntax", kind(assertThrows(JsonPointerParserException.class, () -> JsonPointer.parse("a"))));
+        assertEquals("constraint", kind(assertThrows(JsonPointerParserException.class,
+                () -> JsonPointer.parser().maxLength(0).build().parse("/a"))));
+    }
+
+    private static String kind(JsonPointerParserException refused) {
+        return switch (refused) {
+            case JsonPointerSyntaxException syntax -> "syntax";
+            case JsonPointerConstraintException constraint -> "constraint";
+        };
+    }
+
     private static final List<Class<?>> CLASSES = List.of(JsonPointer.class, JsonPointerSyntaxException.class,
             JsonPointerConstraintException.class, JsonPointerParser.class,
             JsonPointerParser.Builder.class);
 
     @Test
     void nothingButThePointerItselfCanBeMadeOutsideThePackage() {
-        for (Class<?> type : CLASSES) {
+        for (Class<?> type : Stream.concat(CLASSES.stream(), Stream.of(JsonPointerParserException.class)).toList()) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 assertFalse(Modifier.isPublic(constructor.getModifiers()) || Modifier.isProtected(
                         constructor.getModifiers()), constructor::toString);

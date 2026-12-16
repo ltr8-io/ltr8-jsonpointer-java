@@ -27,7 +27,7 @@ import java.util.Objects;
  *
  * <p>It answers a text that is no pointer at {@link #syntax}, and a text of a length the parser does not take at
  * {@link #length}. Both are the caller's to answer, and neither throws unless the caller's does: every parser has a
- * limit on a text's length, so a refusal that answered only {@code syntax} would be thrown at for a long text.
+ * bound on a text's length, so a refusal that answered only {@code syntax} would be thrown at for a long text.
  * {@link #of} makes a refusal of two lambdas, one a kind.
  *
  * <p>It receives the sequence and the range the parse was given, so that a function capturing nothing serves every
@@ -52,10 +52,10 @@ public interface JsonPointerRefusal<T> {
      * Answers text over {@code [from, to)} of {@code text} whose length {@code constraint} refuses. It is judged before
      * anything else of the text, which may be no pointer.
      *
-     * @param limit the parser's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in code points
+     * @param bound the parser's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in code points
      * @return the parse's result
      */
-    T length(CharSequence text, int from, int to, Constraint constraint, int limit);
+    T length(CharSequence text, int from, int to, Constraint constraint, int bound);
 
     /**
      * The refusal that answers each kind by its own function: {@code syntax} a text that is no pointer, and
@@ -74,8 +74,8 @@ public interface JsonPointerRefusal<T> {
             }
 
             @Override
-            public T length(CharSequence text, int from, int to, Constraint constraint, int limit) {
-                return length.length(text, from, to, constraint, limit);
+            public T length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+                return length.length(text, from, to, constraint, bound);
             }
         };
     }
@@ -103,6 +103,6 @@ public interface JsonPointerRefusal<T> {
     interface LengthFunction<T> {
 
         /** As {@link JsonPointerRefusal#length}. */
-        T length(CharSequence text, int from, int to, Constraint constraint, int limit);
+        T length(CharSequence text, int from, int to, Constraint constraint, int bound);
     }
 }

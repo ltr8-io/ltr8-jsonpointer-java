@@ -17,6 +17,7 @@ package io.ltr8.jsonpointer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -37,7 +38,7 @@ import org.junit.jupiter.api.function.Executable;
 
 /**
  * A refusal holds nothing of the text, and is safe to log: a pointer names a place in a document, and may carry what
- * the document holds. Its message states the reason and the index, or the limit, and it has no cause, by every path:
+ * the document holds. Its message states the reason and the index, or the bound, and it has no cause, by every path:
  * text and octets, the pointer and the fragment, whole and ranged, syntax and length.
  */
 class RefusalHoldsNothingOfTheTextTest {
@@ -84,6 +85,7 @@ class RefusalHoldsNothingOfTheTextTest {
         int refusals = 0;
         for (Refused refused : REFUSED) {
             for (RuntimeException thrown : refusals(refused)) {
+                assertInstanceOf(JsonPointerParserException.class, thrown, thrown::getMessage);
                 assertNull(thrown.getCause(), thrown::getMessage);
                 assertEquals(0, thrown.getSuppressed().length, thrown::getMessage);
                 for (String said : said(thrown)) {
@@ -108,15 +110,19 @@ class RefusalHoldsNothingOfTheTextTest {
         assertEquals(273, refusals);
     }
 
-    /** The fields an exception keeps are the reason and the index, or the constraint, none of the text. */
+    /**
+     * The fields an exception keeps are the reason and the index, or the constraint and its figure, none of the text,
+     * and their base keeps none.
+     */
     @Test
     void anExceptionKeepsNoFieldOfTheText() {
         assertEquals(Set.of("Reason reason", "int index"), fields(JsonPointerSyntaxException.class));
-        assertEquals(Set.of("Constraint constraint"), fields(JsonPointerConstraintException.class));
+        assertEquals(Set.of("Constraint constraint", "int bound"), fields(JsonPointerConstraintException.class));
+        assertEquals(Set.of(), fields(JsonPointerParserException.class));
     }
 
     @Test
-    void aMessageStatesTheReasonAndTheIndexOrTheLimitAlone() {
+    void aMessageStatesTheReasonAndTheIndexOrTheBoundAlone() {
         assertEquals("expected '/' at index 0", message(() -> JsonPointer.parse("QZX/WV")));
         assertEquals("expected '0' or '1' after '~' at index 5", message(() -> JsonPointer.parse("xy/QZ~2X", 2, 8)));
         byte[] ill = {'x', '/', 'Q', 'Z', (byte) 0xC3, 'X'};

@@ -33,11 +33,11 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * The limits on a text's length: what is counted, that they come before every other refusal, that no more of a text is
- * read than tells, the options that set them, and that the README states them. The suite holds each form at its limits
+ * The bounds on a text's length: what is counted, that they come before every other refusal, that no more of a text is
+ * read than tells, the options that set them, and that the README states them. The suite holds each form at its bounds
  * and past them; what no case states is here.
  */
-class LengthLimitTest {
+class LengthBoundTest {
 
     private static final String PAIR = "\uD83D\uDE00";
 
@@ -123,13 +123,13 @@ class LengthLimitTest {
 
         @Override
         public CharSequence subSequence(int start, int end) {
-            throw new AssertionError("a text past the limit was copied");
+            throw new AssertionError("a text past the bound was copied");
         }
     }
 
-    /** A code point is at most two UTF-16 units, so a text of more than twice the limit is past it, unread. */
+    /** A code point is at most two UTF-16 units, so a text of more than twice the bound is past it, unread. */
     @Test
-    void noCharacterIsReadOfATextOfMoreThanTwiceTheLimit() {
+    void noCharacterIsReadOfATextOfMoreThanTwiceTheBound() {
         for (int past : new int[] {1, 1 << 20, Integer.MAX_VALUE - 2 * 8_192}) {
             for (String repeated : new String[] {"/", "a", "\uD800", "\uD83D\uDE00"}) {
                 Watched text = new Watched(2 * 1_024 + past, repeated);
@@ -144,11 +144,11 @@ class LengthLimitTest {
     }
 
     /**
-     * No text of up to its limit in UTF-16 units is read for the limit: the scan of a pointer reads the first character
+     * No text of up to its bound in UTF-16 units is read for the bound: the scan of a pointer reads the first character
      * twice, and a fragment's each once.
      */
     @Test
-    void aTextOfUpToItsLimitInUnitsIsReadByTheScanAlone() {
+    void aTextOfUpToItsBoundInUnitsIsReadByTheScanAlone() {
         assertEquals(1_024 + 1, readToTake(false, new Watched(1_024, '\u20AC')));
         assertEquals(8_192, readToTake(true, new Watched(8_192, 'a')));
     }
@@ -159,9 +159,9 @@ class LengthLimitTest {
     }
 
     /**
-     * Between the limit and twice it in units, a text is read as far as tells whether enough of its units are pairs:
+     * Between the bound and twice it in units, a text is read as far as tells whether enough of its units are pairs:
      * 2,048 units need 1,024 pairs, of which the first unit tells there are too few; 1,025 need one, which none of
-     * the first 1,024 begins. 2,047 units under a limit of 1,023 need 1,024 pairs, more than half of them, so none is
+     * the first 1,024 begins. 2,047 units under a bound of 1,023 need 1,024 pairs, more than half of them, so none is
      * read.
      */
     @Test
@@ -180,7 +180,7 @@ class LengthLimitTest {
     }
 
     @Test
-    void aRefusalStatesTheLimitInForce() {
+    void aRefusalStatesTheBoundInForce() {
         JsonPointerParser<JsonPointer> parser = JsonPointer.parser().minLength(3).maxLength(5).build();
         assertEquals("the text is longer than maxLength, 5 code points", message(() -> parser.parse("/abcde")));
         assertEquals("the text is shorter than minLength, 3 code points", message(() -> parser.parse("xx/abcde", 2, 4)));
@@ -193,27 +193,47 @@ class LengthLimitTest {
                 message(() -> JsonPointer.parseFragment(past.repeat(8))));
     }
 
+    @Test
+    void aRefusalCarriesTheBoundInForceAsData() {
+        JsonPointerParser<JsonPointer> parser = JsonPointer.parser().minLength(3).maxLength(5).build();
+        assertEquals(5, refused(() -> parser.parse("/abcde")).bound());
+        assertEquals(3, refused(() -> parser.parse("xx/abcde", 2, 4)).bound());
+        assertEquals(5, refused(() -> parser.parse("xx/abcde".getBytes(StandardCharsets.US_ASCII), 2, 8)).bound());
+        String past = "a".repeat(1_025);
+        assertEquals(1_024, refused(() -> JsonPointer.parse(past)).bound());
+        assertEquals(8_192, refused(() -> JsonPointer.parseFragment(past.repeat(8))).bound());
+        JsonPointerRefusal<Object> told = JsonPointerRefusal.of((t, f, e, reason, index) -> reason,
+                (t, f, e, constraint, bound) -> List.of(constraint, bound));
+        assertEquals(List.of(JsonPointerConstraintException.Constraint.MAX_LENGTH, 7), JsonPointer.parser().maxLength(7)
+                .reading(JsonPointerValue.of(() -> "", (value, token, from, to) -> value), told).build()
+                .parse("/abcdefgh"));
+    }
+
+    private static JsonPointerConstraintException refused(Supplier<JsonPointer> parse) {
+        return assertThrows(JsonPointerConstraintException.class, parse::get);
+    }
+
     private static String message(Supplier<JsonPointer> parse) {
         return assertThrows(JsonPointerConstraintException.class, parse::get).getMessage();
     }
 
     @Test
-    void optionsNoTextCouldMeetOrPastTheGreatestLimitAreRefused() {
+    void optionsNoTextCouldMeetOrPastTheGreatestBoundAreRefused() {
         for (boolean fragment : new boolean[] {false, true}) {
-            int limit = fragment ? 8_192 : 1_024;
+            int bound = fragment ? 8_192 : 1_024;
             assertEquals("minLength is negative: -1", refused(options(fragment).minLength(-1)));
             assertEquals("maxLength is negative: -1", refused(options(fragment).maxLength(-1)));
-            assertEquals("maxLength, " + (8 * limit + 1) + ", is greater than " + 8 * limit + ", the most it may be",
-                    refused(options(fragment).maxLength(8 * limit + 1)));
-            assertEquals("minLength, " + (limit + 1) + ", is greater than maxLength, " + limit,
-                    refused(options(fragment).minLength(limit + 1)));
+            assertEquals("maxLength, " + (8 * bound + 1) + ", is greater than " + 8 * bound + ", the most it may be",
+                    refused(options(fragment).maxLength(8 * bound + 1)));
+            assertEquals("minLength, " + (bound + 1) + ", is greater than maxLength, " + bound,
+                    refused(options(fragment).minLength(bound + 1)));
             assertEquals("minLength, 1, is greater than maxLength, 0",
                     refused(options(fragment).minLength(1).maxLength(0)));
             // judged together, so in either order, and the second of an option given twice
-            JsonPointerParser<JsonPointer> exact = options(fragment).minLength(limit + 1).maxLength(5)
-                    .maxLength(8 * limit).build();
-            assertEquals(List.of(false, true), List.of(exact.isValid("/".repeat(limit)),
-                    exact.isValid("/".repeat(limit + 1))));
+            JsonPointerParser<JsonPointer> exact = options(fragment).minLength(bound + 1).maxLength(5)
+                    .maxLength(8 * bound).build();
+            assertEquals(List.of(false, true), List.of(exact.isValid("/".repeat(bound)),
+                    exact.isValid("/".repeat(bound + 1))));
         }
     }
 
@@ -245,7 +265,7 @@ class LengthLimitTest {
     }
 
     @Test
-    void aPointerMadeOrWrittenHasNoLimit() {
+    void aPointerMadeOrWrittenHasNoBound() {
         JsonPointer pointer = JsonPointer.of("a".repeat(70_000));
         assertEquals(70_001, pointer.text().length());
         assertEquals(70_001, pointer.fragmentOctets());
@@ -254,7 +274,7 @@ class LengthLimitTest {
     }
 
     @Test
-    void theReadmeStatesTheLimits() throws IOException {
+    void theReadmeStatesTheBounds() throws IOException {
         List<String[]> rows = Files.readString(Path.of("README.md")).lines()
                 .dropWhile(line -> !line.startsWith("| What is read | Default `maxLength` | At most |")).skip(2)
                 .takeWhile(line -> line.startsWith("|")).map(row -> row.split("\\|")).toList();
@@ -262,10 +282,10 @@ class LengthLimitTest {
         for (boolean fragment : new boolean[] {false, true}) {
             String[] row = rows.get(fragment ? 1 : 0);
             assertTrue(row[1].strip().startsWith(fragment ? "a fragment" : "a pointer's text"), row[1]);
-            int limit = number(row[2]);
+            int bound = number(row[2]);
             JsonPointerParser<JsonPointer> unset = options(fragment).build();
-            assertTrue(unset.isValid("/".repeat(limit)));
-            assertEquals("MAX_LENGTH", answer(() -> unset.parse("/".repeat(limit + 1))));
+            assertTrue(unset.isValid("/".repeat(bound)));
+            assertEquals("MAX_LENGTH", answer(() -> unset.parse("/".repeat(bound + 1))));
             int most = number(row[3]);
             assertTrue(options(fragment).maxLength(most).build().isValid("/".repeat(most)));
             refused(options(fragment).maxLength(most + 1));

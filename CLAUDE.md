@@ -187,16 +187,16 @@ Each is easy to break silently; the test that holds it is named.
   `Builder<U>` would leave a `Builder<T>` reference that builds a parser of `U`, unchecked
   (`CallerFunctionsTest.readingLeavesTheBuilderItIsCalledOnAsItWas`).
 - **A text's length is judged before anything else of it**, and is its code points, a lone surrogate one; of octets,
-  the code points they decode to, each maximal subpart of an ill-formed sequence one. Every limit is the library's
+  the code points they decode to, each maximal subpart of an ill-formed sequence one. Every bound is the library's
   own, so none is counted in octets. ltr8-unicode-units' `CodePoints.isShorterThan` and `CodePoints.isLongerThan`
   answer it as two questions, neither made from the other, and each reads no more of the text than tells: none of a
-  text of up to its limit in units (`LengthLimitTest.everyTextIsHeldToItsCodePoints`,
-  `LengthLimitTest.aTextOfUpToItsLimitInUnitsIsReadByTheScanAlone`, `LengthLimitTest.aTextIsCountedNoFurtherThanTells`,
+  text of up to its bound in units (`LengthBoundTest.everyTextIsHeldToItsCodePoints`,
+  `LengthBoundTest.aTextOfUpToItsBoundInUnitsIsReadByTheScanAlone`, `LengthBoundTest.aTextIsCountedNoFurtherThanTells`,
   `HubVectorsTest`'s `choice-length-limit`).
-- **No text of more than twice its limit in UTF-16 units, or four times in octets, is read**, so a refusal's cost
-  does not grow with the text (`LengthLimitTest.noCharacterIsReadOfATextOfMoreThanTwiceTheLimit`).
+- **No text of more than twice its bound in UTF-16 units, or four times in octets, is read**, so a refusal's cost
+  does not grow with the text (`LengthBoundTest.noCharacterIsReadOfATextOfMoreThanTwiceTheBound`).
 - **`JsonPointer`'s reads are those of a `JsonPointerParser` of the defaults**, and the README's table states the
-  defaults and the greatest limits (`HubVectorsTest`, `LengthLimitTest.theReadmeStatesTheLimits`).
+  defaults and the greatest bounds (`HubVectorsTest`, `LengthBoundTest.theReadmeStatesTheBounds`).
 - **The refusal is the first in text order of the lowest layer that refuses**: the fragment's grammar (`CHARACTER`,
   `PERCENT`), then the encoding (`ENCODING`), then the pointer (`START`, `ESCAPE`). `Reason` declares them in that
   order (`TextParseTest.theEncodingIsJudgedBeforeThePointer`, `TextParseTest.theFirstRefusalOfThePointerIsGiven`,
@@ -232,10 +232,10 @@ Each is easy to break silently; the test that holds it is named.
   (`CharacterReadTest`, over the sources).
 - **A refusal holds nothing of the text** (ltr8-io/ltr8-io-standards#64): no message, field, accessor or cause holds a
   character or octet of it or a value made from it, so that it is safe to log; a message states the reason and the
-  index, or the limit. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path: a new path
+  index, or the bound. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path: a new path
   is a new row.
 - **No method of `JsonPointerRefusal` has a default**: one that threw would compile as a lambda and then throw at a
-  text past the default length limit. `JsonPointerRefusal.of` takes one lambda a kind. `PublicSurfaceTest` and
+  text past the default length bound. `JsonPointerRefusal.of` takes one lambda a kind. `PublicSurfaceTest` and
   `CallerFunctionsTest.aRefusalOfLambdasNeverThrowsForALongText`. Nor has `JsonPointerValue`: a `start()` that
   answered null by default would compile a fold as a lambda that then answers null for the empty pointer.
   `JsonPointerValue.of` takes a lambda of each (`PublicSurfaceTest`).
