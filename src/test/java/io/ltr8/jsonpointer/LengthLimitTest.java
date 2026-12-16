@@ -180,7 +180,7 @@ class LengthLimitTest {
     }
 
     @Test
-    void aRefusalStatesTheLimitInForce() {
+    void aRefusalStatesTheBoundInForce() {
         JsonPointerParser<JsonPointer> parser = JsonPointer.parser().minLength(3).maxLength(5).build();
         assertEquals("the text is longer than maxLength, 5 code points", message(() -> parser.parse("/abcde")));
         assertEquals("the text is shorter than minLength, 3 code points", message(() -> parser.parse("xx/abcde", 2, 4)));
@@ -194,16 +194,16 @@ class LengthLimitTest {
     }
 
     @Test
-    void aRefusalCarriesTheLimitInForceAsData() {
+    void aRefusalCarriesTheBoundInForceAsData() {
         JsonPointerParser<JsonPointer> parser = JsonPointer.parser().minLength(3).maxLength(5).build();
-        assertEquals(5, refused(() -> parser.parse("/abcde")).limit());
-        assertEquals(3, refused(() -> parser.parse("xx/abcde", 2, 4)).limit());
-        assertEquals(5, refused(() -> parser.parse("xx/abcde".getBytes(StandardCharsets.US_ASCII), 2, 8)).limit());
+        assertEquals(5, refused(() -> parser.parse("/abcde")).bound());
+        assertEquals(3, refused(() -> parser.parse("xx/abcde", 2, 4)).bound());
+        assertEquals(5, refused(() -> parser.parse("xx/abcde".getBytes(StandardCharsets.US_ASCII), 2, 8)).bound());
         String past = "a".repeat(1_025);
-        assertEquals(1_024, refused(() -> JsonPointer.parse(past)).limit());
-        assertEquals(8_192, refused(() -> JsonPointer.parseFragment(past.repeat(8))).limit());
+        assertEquals(1_024, refused(() -> JsonPointer.parse(past)).bound());
+        assertEquals(8_192, refused(() -> JsonPointer.parseFragment(past.repeat(8))).bound());
         JsonPointerRefusal<Object> told = JsonPointerRefusal.of((t, f, e, reason, index) -> reason,
-                (t, f, e, constraint, limit) -> List.of(constraint, limit));
+                (t, f, e, constraint, bound) -> List.of(constraint, bound));
         assertEquals(List.of(JsonPointerConstraintException.Constraint.MAX_LENGTH, 7), JsonPointer.parser().maxLength(7)
                 .reading(JsonPointerValue.of(() -> "", (value, token, from, to) -> value), told).build()
                 .parse("/abcdefgh"));

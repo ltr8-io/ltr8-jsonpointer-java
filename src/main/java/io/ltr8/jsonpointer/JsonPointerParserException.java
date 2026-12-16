@@ -23,22 +23,22 @@ package io.ltr8.jsonpointer;
  * <pre>{@code
  * try {
  *     JsonPointer.parse(text);
- * } catch (JsonPointerException e) {
+ * } catch (JsonPointerParserException e) {
  *     switch (e) {
  *         case JsonPointerSyntaxException syntax -> fixTheText(syntax.reason(), syntax.index());
- *         case JsonPointerConstraintException length -> moveTheOption(length.constraint(), length.limit());
+ *         case JsonPointerConstraintException length -> moveTheOption(length.constraint(), length.bound());
  *     }
  * }
  * }</pre>
  *
  * <p>A new kind, a new permitted subtype, is a change a caller sees: it breaks a switch with no {@code default}.
  */
-public sealed abstract class JsonPointerException extends IllegalArgumentException
+public sealed abstract class JsonPointerParserException extends IllegalArgumentException
         permits JsonPointerSyntaxException, JsonPointerConstraintException {
 
     private static final long serialVersionUID = 1L;
 
-    JsonPointerException(String message) {
+    JsonPointerParserException(String message) {
         super(message);
     }
 }

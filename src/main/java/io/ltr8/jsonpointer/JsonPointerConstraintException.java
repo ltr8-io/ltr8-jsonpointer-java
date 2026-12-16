@@ -18,21 +18,21 @@ package io.ltr8.jsonpointer;
 /**
  * Thrown by a parse of a text whose length is not one its parser takes, and by nothing else: the text is longer than
  * the parser's {@code maxLength}, which every parse has, or shorter than its {@code minLength}. {@link #constraint()}
- * says which and {@link #limit()} the option's figure, and both are the same in every port of this library; the
+ * says which, and is the same in every port of this library, and {@link #bound()} gives that option's figure; the
  * message is for reading, and may change. Like a syntax exception, it holds nothing of the text: its message states the
- * constraint and the limit.
+ * constraint and the bound.
  *
  * <p>The length is judged before anything else of the text, so a text refused for it may be no JSON Pointer. A text
  * that is none, of a length the parser takes, is refused with a {@link JsonPointerSyntaxException}.
  */
-public final class JsonPointerConstraintException extends JsonPointerException {
+public final class JsonPointerConstraintException extends JsonPointerParserException {
 
     private static final long serialVersionUID = 1L;
 
     /**
      * The option that refused a text for its length, which is counted in code points. A minor
      * version may add a constraint; a caller that matches every constraint keeps a default arm. A new kind of
-     * refusal, a new subtype of {@link JsonPointerException}, is a change a caller sees: it breaks a switch over the
+     * refusal, a new subtype of {@link JsonPointerParserException}, is a change a caller sees: it breaks a switch over the
      * kinds with no default.
      */
     public enum Constraint {
@@ -45,15 +45,15 @@ public final class JsonPointerConstraintException extends JsonPointerException {
     }
 
     private final Constraint constraint;
-    private final int limit;
+    private final int bound;
 
-    JsonPointerConstraintException(Constraint constraint, int limit) {
+    JsonPointerConstraintException(Constraint constraint, int bound) {
         super(switch (constraint) {
             case MIN_LENGTH -> "the text is shorter than minLength, ";
             case MAX_LENGTH -> "the text is longer than maxLength, ";
-        } + limit + " code points");
+        } + bound + " code points");
         this.constraint = constraint;
-        this.limit = limit;
+        this.bound = bound;
     }
 
     /** The option that refused the text. */
@@ -65,7 +65,7 @@ public final class JsonPointerConstraintException extends JsonPointerException {
      * The parser's {@code minLength} or {@code maxLength}, the one {@link #constraint()} names, in code points: the
      * option's figure, and nothing of the text.
      */
-    public int limit() {
-        return limit;
+    public int bound() {
+        return bound;
     }
 }

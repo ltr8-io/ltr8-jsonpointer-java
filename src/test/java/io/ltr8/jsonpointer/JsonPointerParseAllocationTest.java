@@ -77,7 +77,7 @@ class JsonPointerParseAllocationTest {
         }
 
         @Override
-        public Object length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+        public Object length(CharSequence text, int from, int to, Constraint constraint, int bound) {
             return HELD;
         }
     };
@@ -97,7 +97,7 @@ class JsonPointerParseAllocationTest {
                         whyIndex = index;
                         return Boolean.FALSE;
                     },
-                    (text, from, to, constraint, limit) -> {
+                    (text, from, to, constraint, bound) -> {
                         whyCode = constraint;
                         return Boolean.FALSE;
                     }))

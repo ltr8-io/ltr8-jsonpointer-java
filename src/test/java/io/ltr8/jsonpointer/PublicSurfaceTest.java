@@ -58,7 +58,7 @@ class PublicSurfaceTest {
                 }
             }
         }
-        assertEquals(Set.of("JsonPointer", "JsonPointerException", "JsonPointerSyntaxException",
+        assertEquals(Set.of("JsonPointer", "JsonPointerParserException", "JsonPointerSyntaxException",
                 "JsonPointerSyntaxException$Reason",
                 "JsonPointerConstraintException", "JsonPointerConstraintException$Constraint", "JsonPointerParser",
                 "JsonPointerParser$Builder", "JsonPointerValue", "JsonPointerValue$TokenFunction", "JsonPointerRefusal",
@@ -142,12 +142,12 @@ class PublicSurfaceTest {
 
     @Test
     void theExceptionsHaveExactlyTheSettledMembers() {
-        assertEquals(Set.of(), publicMembers(JsonPointerException.class));
-        assertEquals(IllegalArgumentException.class, JsonPointerException.class.getSuperclass());
+        assertEquals(Set.of(), publicMembers(JsonPointerParserException.class));
+        assertEquals(IllegalArgumentException.class, JsonPointerParserException.class.getSuperclass());
         assertEquals(Set.of("reason()", "index()"), publicMembers(JsonPointerSyntaxException.class));
-        assertEquals(JsonPointerException.class, JsonPointerSyntaxException.class.getSuperclass());
-        assertEquals(Set.of("constraint()", "limit()"), publicMembers(JsonPointerConstraintException.class));
-        assertEquals(JsonPointerException.class, JsonPointerConstraintException.class.getSuperclass());
+        assertEquals(JsonPointerParserException.class, JsonPointerSyntaxException.class.getSuperclass());
+        assertEquals(Set.of("constraint()", "bound()"), publicMembers(JsonPointerConstraintException.class));
+        assertEquals(JsonPointerParserException.class, JsonPointerConstraintException.class.getSuperclass());
         assertEquals(List.of(JsonPointerConstraintException.Constraint.MIN_LENGTH,
                 JsonPointerConstraintException.Constraint.MAX_LENGTH),
                 List.of(JsonPointerConstraintException.Constraint.values()));
@@ -166,16 +166,16 @@ class PublicSurfaceTest {
      */
     @Test
     void theBaseIsSealedOverTheTwoKinds() {
-        assertTrue(JsonPointerException.class.isSealed());
-        assertTrue(Modifier.isAbstract(JsonPointerException.class.getModifiers()));
+        assertTrue(JsonPointerParserException.class.isSealed());
+        assertTrue(Modifier.isAbstract(JsonPointerParserException.class.getModifiers()));
         assertEquals(List.of(JsonPointerSyntaxException.class, JsonPointerConstraintException.class),
-                List.of(JsonPointerException.class.getPermittedSubclasses()));
-        assertEquals("syntax", kind(assertThrows(JsonPointerException.class, () -> JsonPointer.parse("a"))));
-        assertEquals("constraint", kind(assertThrows(JsonPointerException.class,
+                List.of(JsonPointerParserException.class.getPermittedSubclasses()));
+        assertEquals("syntax", kind(assertThrows(JsonPointerParserException.class, () -> JsonPointer.parse("a"))));
+        assertEquals("constraint", kind(assertThrows(JsonPointerParserException.class,
                 () -> JsonPointer.parser().maxLength(0).build().parse("/a"))));
     }
 
-    private static String kind(JsonPointerException refused) {
+    private static String kind(JsonPointerParserException refused) {
         return switch (refused) {
             case JsonPointerSyntaxException syntax -> "syntax";
             case JsonPointerConstraintException constraint -> "constraint";
@@ -188,7 +188,7 @@ class PublicSurfaceTest {
 
     @Test
     void nothingButThePointerItselfCanBeMadeOutsideThePackage() {
-        for (Class<?> type : Stream.concat(CLASSES.stream(), Stream.of(JsonPointerException.class)).toList()) {
+        for (Class<?> type : Stream.concat(CLASSES.stream(), Stream.of(JsonPointerParserException.class)).toList()) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 assertFalse(Modifier.isPublic(constructor.getModifiers()) || Modifier.isProtected(
                         constructor.getModifiers()), constructor::toString);

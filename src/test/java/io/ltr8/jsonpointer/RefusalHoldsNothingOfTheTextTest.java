@@ -38,7 +38,7 @@ import org.junit.jupiter.api.function.Executable;
 
 /**
  * A refusal holds nothing of the text, and is safe to log: a pointer names a place in a document, and may carry what
- * the document holds. Its message states the reason and the index, or the limit, and it has no cause, by every path:
+ * the document holds. Its message states the reason and the index, or the bound, and it has no cause, by every path:
  * text and octets, the pointer and the fragment, whole and ranged, syntax and length.
  */
 class RefusalHoldsNothingOfTheTextTest {
@@ -85,7 +85,7 @@ class RefusalHoldsNothingOfTheTextTest {
         int refusals = 0;
         for (Refused refused : REFUSED) {
             for (RuntimeException thrown : refusals(refused)) {
-                assertInstanceOf(JsonPointerException.class, thrown, thrown::getMessage);
+                assertInstanceOf(JsonPointerParserException.class, thrown, thrown::getMessage);
                 assertNull(thrown.getCause(), thrown::getMessage);
                 assertEquals(0, thrown.getSuppressed().length, thrown::getMessage);
                 for (String said : said(thrown)) {
@@ -117,12 +117,12 @@ class RefusalHoldsNothingOfTheTextTest {
     @Test
     void anExceptionKeepsNoFieldOfTheText() {
         assertEquals(Set.of("Reason reason", "int index"), fields(JsonPointerSyntaxException.class));
-        assertEquals(Set.of("Constraint constraint", "int limit"), fields(JsonPointerConstraintException.class));
-        assertEquals(Set.of(), fields(JsonPointerException.class));
+        assertEquals(Set.of("Constraint constraint", "int bound"), fields(JsonPointerConstraintException.class));
+        assertEquals(Set.of(), fields(JsonPointerParserException.class));
     }
 
     @Test
-    void aMessageStatesTheReasonAndTheIndexOrTheLimitAlone() {
+    void aMessageStatesTheReasonAndTheIndexOrTheBoundAlone() {
         assertEquals("expected '/' at index 0", message(() -> JsonPointer.parse("QZX/WV")));
         assertEquals("expected '0' or '1' after '~' at index 5", message(() -> JsonPointer.parse("xy/QZ~2X", 2, 8)));
         byte[] ill = {'x', '/', 'Q', 'Z', (byte) 0xC3, 'X'};

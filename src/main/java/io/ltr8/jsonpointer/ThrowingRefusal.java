@@ -35,7 +35,7 @@ final class ThrowingRefusal implements JsonPointerRefusal<Object> {
     }
 
     @Override
-    public Object length(CharSequence text, int from, int to, Constraint constraint, int limit) {
-        throw new JsonPointerConstraintException(constraint, limit);
+    public Object length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+        throw new JsonPointerConstraintException(constraint, bound);
     }
 }

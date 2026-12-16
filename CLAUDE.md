@@ -232,7 +232,7 @@ Each is easy to break silently; the test that holds it is named.
   (`CharacterReadTest`, over the sources).
 - **A refusal holds nothing of the text** (ltr8-io/ltr8-io-standards#64): no message, field, accessor or cause holds a
   character or octet of it or a value made from it, so that it is safe to log; a message states the reason and the
-  index, or the limit. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path: a new path
+  index, or the bound. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path: a new path
   is a new row.
 - **No method of `JsonPointerRefusal` has a default**: one that threw would compile as a lambda and then throw at a
   text past the default length limit. `JsonPointerRefusal.of` takes one lambda a kind. `PublicSurfaceTest` and

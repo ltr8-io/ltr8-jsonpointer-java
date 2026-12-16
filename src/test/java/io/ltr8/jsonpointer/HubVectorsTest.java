@@ -53,7 +53,7 @@ class HubVectorsTest {
      * A refusal as the exception or a caller's function carries it: a reason and its index, or a constraint and its
      * figure.
      */
-    private record Refused(Reason reason, int index, Constraint constraint, int limit) {
+    private record Refused(Reason reason, int index, Constraint constraint, int bound) {
     }
 
     /** The reads of one form, a parser's or the ones {@link JsonPointer} names for it. */
@@ -465,7 +465,7 @@ class HubVectorsTest {
                     called[0] = true;
                     return null;
                 },
-                (t, f, e, constraint, limit) -> {
+                (t, f, e, constraint, bound) -> {
                     called[0] = true;
                     return null;
                 }));
@@ -486,11 +486,11 @@ class HubVectorsTest {
             List<String> tokens;
             try {
                 tokens = call.get();
-            } catch (JsonPointerException e) {
+            } catch (JsonPointerParserException e) {
                 Refused refused = switch (e) {
                     case JsonPointerSyntaxException syntax -> new Refused(syntax.reason(), syntax.index(), null, 0);
                     case JsonPointerConstraintException length -> new Refused(null, 0, length.constraint(),
-                            length.limit());
+                            length.bound());
                 };
                 refused(name, c, text, offset, octets, refused, differences);
                 return;
@@ -524,7 +524,7 @@ class HubVectorsTest {
         if (refused.constraint() != null) {
             String constraint = refused.constraint().name().toLowerCase(Locale.ROOT);
             return expected != null && constraint.equals(expected.constraint())
-                    && refused.limit() == figure(c, refused.constraint()) ? null : constraint + " of " + refused.limit();
+                    && refused.bound() == figure(c, refused.constraint()) ? null : constraint + " of " + refused.bound();
         }
         int at = refused.index() - offset;
         if (at < 0 || !octets && at > text.length()) {
@@ -563,8 +563,8 @@ class HubVectorsTest {
             }
 
             @Override
-            public List<String> length(CharSequence t, int f, int e, Constraint constraint, int limit) {
-                return told(f, e, new Refused(null, 0, constraint, limit));
+            public List<String> length(CharSequence t, int f, int e, Constraint constraint, int bound) {
+                return told(f, e, new Refused(null, 0, constraint, bound));
             }
 
             private List<String> told(int f, int e, Refused refused) {
