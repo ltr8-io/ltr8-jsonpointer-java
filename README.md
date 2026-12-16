@@ -80,7 +80,7 @@ a new subtype of `JsonPointerParserException`, is a change a caller sees: it bre
 A refusal holds nothing of the text, and is safe to log: no character or octet of it and nothing made from it, in its
 message, its accessors or a cause, of which it has none. Its message states the reason and the index, as
 `expected '0' or '1' after '~' at index 4`, or the bound. A caller who wants to show the text quotes it itself, with
-ltr8-unicode-units' `Quote.of`.
+ltr8-unicode-units' `Quote.of`. Refusals are not meant to be serialized; no serialized form is kept between versions.
 
 **An array index** is `0` or digits not led by `0`, of any length, as §4's `array-index` says (`isArrayIndex`). Its
 value (`arrayIndex`) is from 0 to 2<sup>53</sup> - 1, the greatest integer every port of this library holds exactly,
