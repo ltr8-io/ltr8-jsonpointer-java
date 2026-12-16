@@ -247,7 +247,8 @@ if (!valid.parse(buffer, from, to)) {
 ```
 
 `JsonPointerValue.pointer()` is the value function of the default: a parser reading with it builds the pointer
-directly, and from a start value of its own the pointer of the start's tokens and then the text's. Given with a
+directly, and from a start value of its own the pointer of the start's tokens and then the text's. A null start is
+the empty pointer to its first token, and, as with every value function, the answer for the empty text. Given with a
 refusal of the caller's, it reads a `JsonPointer` without throwing.
 
 ## What a parse allocates
