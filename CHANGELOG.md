@@ -10,6 +10,8 @@ port.
   `default`, or catches `IllegalArgumentException` as before. A new kind is a change a caller sees.
 - Added (ltr8-io/ltr8-jsonpointer#42): `JsonPointerConstraintException.bound()`, the figure of the `minLength` or
   `maxLength` that refused the text, which was in the message alone.
+- Changed (ltr8-io/ltr8-io-standards#77): no refusal declares a `serialVersionUID`. Refusals are not meant to be
+  serialized; no serialized form is kept between versions.
 
 **What breaks** (ltr8-io/ltr8-jsonpointer#37): a parser's builder binds the value function and the refusal, and a
 parser takes them nowhere else. `JsonPointerParser<T>` is generic in what it returns; `JsonPointer.parser()` and

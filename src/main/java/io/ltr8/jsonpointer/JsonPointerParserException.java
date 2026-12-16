@@ -32,11 +32,11 @@ package io.ltr8.jsonpointer;
  * }</pre>
  *
  * <p>A new kind, a new permitted subtype, is a change a caller sees: it breaks a switch with no {@code default}.
+ *
+ * <p>Refusals are not meant to be serialized; no serialized form is kept between versions.
  */
 public sealed abstract class JsonPointerParserException extends IllegalArgumentException
         permits JsonPointerSyntaxException, JsonPointerConstraintException {
-
-    private static final long serialVersionUID = 1L;
 
     JsonPointerParserException(String message) {
         super(message);
