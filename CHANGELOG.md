@@ -5,54 +5,29 @@ port; its patch is this port's own.
 
 ## Unreleased
 
-- Added (ltr8-io/ltr8-jsonpointer#42): `JsonPointerParserException`, sealed over `JsonPointerSyntaxException` and
-  `JsonPointerConstraintException`, which now extend it; a caller catches it and switches over the two with no
-  `default`, or catches `IllegalArgumentException` as before. A new kind is a change a caller sees.
-- Added (ltr8-io/ltr8-jsonpointer#42): `JsonPointerConstraintException.bound()`, the figure of the `minLength` or
-  `maxLength` that refused the text, which was in the message alone.
-- Changed (ltr8-io/ltr8-io-standards#77): no refusal declares a `serialVersionUID`. Refusals are not meant to be
-  serialized; no serialized form is kept between versions.
+The first release. It reads and writes the JSON Pointers of RFC 6901, as a pointer's text and as a URI fragment
+identifier without its `#`, strictly (ltr8-io/ltr8-jsonpointer#6). It needs Java 21, and its module is
+`io.ltr8.jsonpointer`.
 
-**What breaks** (ltr8-io/ltr8-jsonpointer#37): a parser's builder binds the value function and the refusal, and a
-parser takes them nowhere else. `JsonPointerParser<T>` is generic in what it returns; `JsonPointer.parser()` and
-`fragmentParser()` are a `JsonPointerParser.Builder<JsonPointer>`, and `reading(value, refusal)` makes either a
-`Builder<U>`. A caller that passed the two functions to a parse, or bound them in a reader, builds a parser with
-them once and parses with it, giving the start value to the parse; a `JsonPointerValue` lambda becomes
-`JsonPointerValue.of(start, token)`:
-
-```java
-T t = JsonPointer.parse(text, start, value, refusal);       // or: JsonPointer.reader(value, refusal).read(text, start)
-T t = JsonPointer.parser().reading(value, refusal).build().parse(text, start);
-```
-
-- Removed: `JsonPointer.parse` and `parseFragment` of `(text, start, value, refusal)`, of
-  `(text, from, to, start, value, refusal)` and of `(byte[], from, to, start, value, refusal)`, and the same three on
-  `JsonPointerParser`.
-- Removed: `JsonPointer.reader`, `JsonPointer.fragmentReader`, `JsonPointerParser.reader` and `JsonPointerReader`.
-- Added: `JsonPointerParser.Builder.reading(JsonPointerValue, JsonPointerRefusal)`, and
-  `JsonPointerParser.parse(CharSequence, Object)`, `parse(CharSequence, int, int, Object)` and
-  `parse(byte[], int, int, Object)`, which fold from the start value given.
-- Added: `JsonPointerValue.start()`, the start of a parse given none, called once a parse; `JsonPointerValue.of`
-  and `JsonPointerValue.TokenFunction`, since `JsonPointerValue` is no longer a functional interface; and
-  `JsonPointerValue.pointer()`, the value function of the default.
-- Changed: a parser's `parse` returns `T` and its `tryParse` an `Optional<T>`, which folds with the bound value
-  function and answers a refusal empty without calling the bound refusal. `JsonPointer.parse`, `tryParse`, `isValid`
-  and their fragment forms are unchanged.
-
-**What breaks** (ltr8-io/ltr8-jsonpointer#31): every method of a refusal is required, and a refusal holds
-nothing of the text. Compile again; where a lambda was given as a `JsonPointerRefusal`, give
-`JsonPointerRefusal.of(syntax, length)`, which takes one function for each kind; a class that implements
-`JsonPointerRefusal` implements `length`. A caller that showed the refused text from a message quotes the text
-it passed itself, with ltr8-unicode-units' `Quote.of`.
-
-- Changed: `JsonPointerRefusal.length` has no default, which threw, and `JsonPointerRefusal` is no longer a
-  functional interface, since a lambda of `syntax` alone threw `JsonPointerConstraintException` for a text past
-  the bound every parser has.
-- Added: `JsonPointerRefusal.of`, `JsonPointerRefusal.SyntaxFunction` and `JsonPointerRefusal.LengthFunction`.
-- Changed: no message of `JsonPointerSyntaxException` or `JsonPointerConstraintException` quotes the text. A
-  message states the reason and the index, or the bound. No public member is removed: neither exception had an
-  accessor of the text.
-
-The first release. It reads and writes the JSON Pointers of RFC 6901. It depends on
-ltr8-unicode-units 1.0.0, by which it counts a text's code points against its length bounds and judges
-them. A refusal holds nothing of the text, and is safe to log.
+- `JsonPointer`, immutable and equal by its tokens: `parse`, `tryParse` and `isValid`, and the same three of a
+  fragment, each of a `CharSequence`, a range of one, or a range of a `byte[]` of UTF-8; `of`, `tokens`, `size`,
+  `token`, `parent` and `child`; `text` and `fragment`; `writeText` into a `StringBuilder` or a `byte[]` and
+  `writeFragment` into a `byte[]`, with `textOctets()` and `fragmentOctets()`, which, as `fragment()` does, throw
+  `ArithmeticException` past an `int` (ltr8-io/ltr8-jsonpointer#8). An index counts UTF-16 units of text and octets of
+  an array.
+- `JsonPointer.parser()` and `fragmentParser()`, a `JsonPointerParser.Builder` with `maxLength` and `minLength`. Every
+  read holds its text to a length in code points: 1,024 for a pointer and 8,192 for a fragment by default, and 8,192
+  and 65,536 at most. Each maximal subpart of octets that are no UTF-8 counts one (ltr8-io/ltr8-jsonpointer#12,
+  ltr8-io/ltr8-jsonpointer#28).
+- A parser's builder binds what a parse makes: `reading(value, refusal)` takes a `JsonPointerValue`, a fold over the
+  tokens, and a `JsonPointerRefusal`, whose `syntax` and `length` are both required, and gives a
+  `JsonPointerParser<T>`. `parse(text, start)` folds from a start value given, such as the document a pointer is
+  evaluated in. `JsonPointerValue.of`, `JsonPointerValue.pointer()`, `JsonPointerRefusal.of` and
+  `JsonPointerRefusal.throwing()` make the usual ones (ltr8-io/ltr8-jsonpointer#37).
+- `JsonPointerParserException`, sealed over `JsonPointerSyntaxException`, with a `reason()` and an `index()`, and
+  `JsonPointerConstraintException`, with a `constraint()` and its `bound()`, the figure the length was held to. A
+  caller switches over the two with no `default`, or catches `IllegalArgumentException`; a new kind is a change a caller
+  sees (ltr8-io/ltr8-jsonpointer#42). A refusal holds nothing of the text, and is safe to log
+  (ltr8-io/ltr8-jsonpointer#31). Refusals are not meant to be serialized; no serialized form is kept between versions.
+- `isArrayIndex`, `arrayIndex`, to 2^53 - 1, and `isAfterLast`, the questions RFC 6901 section 4 asks of a token.
+- One dependency, ltr8-unicode-units 1.0.0, which counts the length and judges UTF-8.

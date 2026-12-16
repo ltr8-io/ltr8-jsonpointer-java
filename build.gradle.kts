@@ -92,7 +92,7 @@ publishing {
             pom {
                 name.set(project.name)
                 description.set("An implementation of JSON Pointer, RFC 6901")
-                url.set("https://github.com/ltr8-io/ltr8-jsonpointer-java")
+                url.set("https://ltr8.io/jsonpointer/java/")
                 licenses {
                     license {
                         name.set("The Apache License, Version 2.0")

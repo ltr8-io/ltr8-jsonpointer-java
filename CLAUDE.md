@@ -39,9 +39,9 @@ This repository is the Java port of the ltr8-jsonpointer project, one library in
   that Java alone needs and that breaks no dependent. It changes no answer the suite asks for, and moves no other
   port's number. A prerelease, `-SNAPSHOT`, is this port's own and claims no alignment.
 
-The TSON implementation for Java is `litterat/ltr8-io-tson-java`, where the library is prepared and from which it is
-imported. A commit imported from there carries an `Imported-from:` trailer naming the original, and an issue or pull
-request such a message names is that repository's (`litterat/ltr8-io-tson-java#N`).
+The library was prepared in the TSON implementation for Java, `litterat/ltr8-io-tson-java`, and imported from it. A
+commit imported from there carries an `Imported-from:` trailer naming the original, and an issue or pull request such a
+message names is that repository's (`litterat/ltr8-io-tson-java#N`).
 
 **The value is the library's own `JsonPointer`.** The JDK has no type for a JSON Pointer: `java.net.URI` hands back a
 fragment as text, and nothing in the JDK reads it to tokens. `JsonPointer` is immutable and equal by its tokens, and
@@ -141,7 +141,9 @@ port releases it together, each by its own steps, under the rules of the hub's `
 nothing to change still releases the number. A patch is this port's own: it is released here alone, by the same steps,
 and moves no other port's number. Only Gradle's own plugins take part; the upload is `curl`.
 
-1. A pull request sets `version` in `build.gradle.kts` to the release, and its merge commit is tagged `v<version>`.
+1. A pull request sets `version` in `build.gradle.kts` to the release, gives the changelog's `## Unreleased` its version
+   and day, and gives the README its coordinates in place of "Nothing is released yet." It is merged, and CI is green for
+   its merge commit on `main`, matched by SHA. On the owner's word that commit is tagged `v<version>`.
 2. `./gradlew centralBundle`, on that tag, makes `build/central/ltr8-jsonpointer-<version>-central-bundle.zip`: the jars,
    the POM and the module metadata, each with its signature and checksums. It refuses a snapshot. The signer is the
    `gpg` on the path, with its default key or the one `signing.gnupg.keyName` names in `~/.gradle/gradle.properties`.
@@ -150,7 +152,7 @@ and moves no other port's number. Only Gradle's own plugins take part; the uploa
 3. `scripts/upload-central-bundle.sh <the zip>` uploads it, with a Central Portal user token in
    `CENTRAL_TOKEN_USERNAME` and `CENTRAL_TOKEN_PASSWORD`. Maven Central validates the bundle and holds it.
 4. The owner publishes the held deployment in the Central Portal. Nothing else publishes it.
-5. A pull request sets `version` to the next snapshot, and the README's coordinates name the version released.
+5. A pull request sets `version` to the next snapshot.
 
 ## Conventions
 
