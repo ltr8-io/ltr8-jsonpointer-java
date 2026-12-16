@@ -360,7 +360,7 @@ class CallerFunctionsTest {
         assertEquals(JsonPointer.of("a", "b", "c/d", ""), parser.parse("/c~1d/", base));
         assertEquals("/a/b/c~1d/", parser.parse("/c~1d/", base).text());
         assertSame(base, parser.parse("", base));
-        assertSame(JsonPointer.EMPTY, parser.parse("", null));
+        assertNull(parser.parse("", null));
         assertEquals(JsonPointer.of("c"), parser.parse("/c", null));
         assertEquals(JsonPointer.of("a", "b", "c"), parser.parse("x/c", 1, 3, base));
         assertEquals(JsonPointer.of("a", "b", "é"),
@@ -376,6 +376,43 @@ class CallerFunctionsTest {
                 (text, from, to, constraint, limit) -> JsonPointer.EMPTY)).build();
         assertEquals(JsonPointer.of("a"), lenient.parse("/a"));
         assertSame(JsonPointer.EMPTY, lenient.parse("/~"));
+    }
+
+    /** The parser that builds the pointer directly answers what a fold through the pointer value's methods does. */
+    @Test
+    void thePointerValueAgreesWithAFoldThroughItsOwnMethodsFromEveryStart() {
+        JsonPointerValue<JsonPointer> p = JsonPointerValue.pointer();
+        JsonPointerValue<JsonPointer> folded = JsonPointerValue.of(p::start, p::token);
+        JsonPointerParser<JsonPointer> text = JsonPointer.parser().build();
+        JsonPointerParser<JsonPointer> textFold = JsonPointer.parser().reading(folded, JsonPointerRefusal.throwing())
+                .build();
+        JsonPointerParser<JsonPointer> fragment = JsonPointer.fragmentParser().build();
+        JsonPointerParser<JsonPointer> fragmentFold = JsonPointer.fragmentParser()
+                .reading(folded, JsonPointerRefusal.throwing()).build();
+        List<JsonPointer> starts = new ArrayList<>(List.of(JsonPointer.EMPTY, JsonPointer.of("x", "y")));
+        starts.add(null);
+        for (String each : List.of("", "/a", "/a~1b/~0", "/é/😀")) {
+            agree(text, textFold, each, starts);
+        }
+        for (String each : List.of("", "/a", "/c%20d/~0", "/%C3%A9/$")) {
+            agree(fragment, fragmentFold, each, starts);
+        }
+    }
+
+    private static void agree(JsonPointerParser<JsonPointer> direct, JsonPointerParser<JsonPointer> folded, String text,
+            List<JsonPointer> starts) {
+        byte[] octets = text.getBytes(StandardCharsets.UTF_8);
+        String ranged = "x" + text + "y";
+        assertEquals(folded.parse(text), direct.parse(text), text);
+        assertEquals(folded.parse(octets, 0, octets.length), direct.parse(octets, 0, octets.length), text);
+        for (JsonPointer start : starts) {
+            String at = text + " from " + start;
+            assertEquals(folded.parse(text, start), direct.parse(text, start), at);
+            assertEquals(folded.parse(ranged, 1, ranged.length() - 1, start),
+                    direct.parse(ranged, 1, ranged.length() - 1, start), at);
+            assertEquals(folded.parse(octets, 0, octets.length, start), direct.parse(octets, 0, octets.length, start),
+                    at);
+        }
     }
 
     @Test

@@ -176,8 +176,10 @@ Each is easy to break silently; the test that holds it is named.
   once a parse given none; a start bound to the parser would be shared by every parse and every thread
   (`CallerFunctionsTest.aParseGivenNoStartBeginsFromAFreshValueOfTheValueFunction`, `aParseGivenAStartBeginsFromIt`).
 - **`JsonPointerValue.pointer()` is recognised by identity** and the pointer built directly, its array sized once;
-  folded through `child` it would copy the array at each token. The two agree, from a start of its own included
-  (`CallerFunctionsTest.thePointerValueReadsThePointerAfterItsStartsTokens`, `JsonPointerParseAllocationTest`).
+  folded through `child` it would copy the array at each token. The two agree, from every start, null included: a
+  parse of the empty pointer answers its start, whatever the value function
+  (`CallerFunctionsTest.thePointerValueAgreesWithAFoldThroughItsOwnMethodsFromEveryStart`,
+  `thePointerValueReadsThePointerAfterItsStartsTokens`, `JsonPointerParseAllocationTest`).
 - **`tryParse` folds with the parser's value function and never calls its refusal**, which might throw, and
   `isValid` calls neither (`CallerFunctionsTest.tryParseFoldsWithTheBoundValueAndNeverCallsTheBoundRefusal`,
   `isValidCallsNeitherFunction`).

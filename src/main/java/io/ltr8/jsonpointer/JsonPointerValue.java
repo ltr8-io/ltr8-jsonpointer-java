@@ -81,8 +81,11 @@ public interface JsonPointerValue<T> {
 
     /**
      * The value function {@link JsonPointer#parse(CharSequence)} reads with: the pointer of its start value's tokens
-     * and then the text's, so that a parse given no start value, or a null one, reads the text's pointer. A parser
-     * reading with it builds the pointer directly, its array of tokens sized once, and calls neither method.
+     * and then the text's, so that a parse given no start value reads the text's pointer. Its {@code token} steps
+     * from a null value as from the empty pointer, and a parse of the empty pointer answers its start value, null
+     * included, as with every value function. A parser reading with it calls {@code start} as for any value function
+     * and never {@code token}: it builds the pointer directly, its array of tokens sized once, and answers what a fold
+     * through the two methods answers.
      */
     static JsonPointerValue<JsonPointer> pointer() {
         return PointerValue.INSTANCE;

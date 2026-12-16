@@ -211,7 +211,8 @@ public final class JsonPointerParser<T> {
      * document a pointer is evaluated in, or a value of the caller's own for this parse. With the builder's defaults,
      * the pointer of {@code start}'s tokens and then the text's.
      *
-     * @param start the value of the empty pointer, which the first token is given; null is the caller's to give
+     * @param start the value of the empty pointer, which the first token is given and the parse answers where there
+     *        is none, null included, whatever the value function; null is the caller's to give
      * @throws NullPointerException if {@code text} is null
      */
     public T parse(CharSequence text, T start) {
@@ -384,15 +385,19 @@ public final class JsonPointerParser<T> {
     }
 
     private JsonPointer build(CharSequence text, int from, int to, int count, JsonPointer start) {
+        if (count == 0) {
+            return start;
+        }
         JsonPointer base = start == null ? JsonPointer.EMPTY : start;
-        return count == 0 ? base : fragment ? buildFragment(text, from, to, count, base)
-                : buildText(text, from, to, count, base);
+        return fragment ? buildFragment(text, from, to, count, base) : buildText(text, from, to, count, base);
     }
 
     private JsonPointer build(byte[] text, int from, int to, int count, JsonPointer start) {
+        if (count == 0) {
+            return start;
+        }
         JsonPointer base = start == null ? JsonPointer.EMPTY : start;
-        return count == 0 ? base : fragment ? buildFragment(text, from, to, count, base)
-                : buildText(text, from, to, count, base);
+        return fragment ? buildFragment(text, from, to, count, base) : buildText(text, from, to, count, base);
     }
 
     private static String[] extend(JsonPointer base, int count) {
