@@ -10,8 +10,6 @@ It is the Java port of the ltr8-jsonpointer project, one library in several lang
 [ltr8-io/ltr8-jsonpointer](https://github.com/ltr8-io/ltr8-jsonpointer). The documentation of the ltr8 libraries is published
 at https://ltr8.io.
 
-Nothing is released yet.
-
 ## Requirements
 
 - Java 21 or later: the jar is compiled with `--release 21`.
@@ -19,8 +17,20 @@ Nothing is released yet.
   (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), which counts a text's code points and judges them,
   and none outside the ltr8 libraries.
 
-The coordinates are `io.ltr8:ltr8-jsonpointer`, and the JPMS module is `io.ltr8.jsonpointer`, exporting the package
-`io.ltr8.jsonpointer`.
+The JPMS module is `io.ltr8.jsonpointer`, exporting the package `io.ltr8.jsonpointer`.
+The coordinates are `io.ltr8:ltr8-jsonpointer:1.0.0`, on Maven Central:
+
+```kotlin
+implementation("io.ltr8:ltr8-jsonpointer:1.0.0")
+```
+
+```xml
+<dependency>
+    <groupId>io.ltr8</groupId>
+    <artifactId>ltr8-jsonpointer</artifactId>
+    <version>1.0.0</version>
+</dependency>
+```
 
 ## What it covers, and what it does not
 
@@ -369,7 +379,7 @@ the tokens into the caller's array, at the cost of the array it returns.
 ```
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
-./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-jsonpointer:1.0.0 in ~/.m2
+./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-jsonpointer:1.0.1-SNAPSHOT in ~/.m2
 ```
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
