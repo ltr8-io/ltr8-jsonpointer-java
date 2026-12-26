@@ -64,7 +64,10 @@ class FormatSurfaceTest {
     void theRefusalsAnswerAnExceptionForEachKindAndHaveNoDefault() {
         assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(CharSequence,int,int,Constraint,int)",
                 "throwing()"), publicMembers(ReadRefusal.class));
-        assertEquals(Set.of("syntax(CharSequence,Reason,int)", "length(Constraint,int)", "throwing()"),
+        // Four, each handed what the write was asked to write: a String's syntax and length, a pointer's length and
+        // the length of a caller's tokens.
+        assertEquals(Set.of("syntax(CharSequence,Reason,int)", "length(CharSequence,Constraint,int)",
+                "length(JsonPointer,Constraint,int)", "length(List,Constraint,int)", "throwing()"),
                 publicMembers(WriteRefusal.class));
         for (Class<?> refusal : List.of(ReadRefusal.class, WriteRefusal.class)) {
             assertFalse(refusal.isAnnotationPresent(FunctionalInterface.class));

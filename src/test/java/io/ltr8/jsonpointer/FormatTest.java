@@ -79,8 +79,18 @@ class FormatTest {
         }
 
         @Override
-        public RuntimeException length(Constraint constraint, int bound) {
-            return new Answered(constraint, bound);
+        public RuntimeException length(CharSequence text, Constraint constraint, int bound) {
+            return new Answered(text, constraint, bound);
+        }
+
+        @Override
+        public RuntimeException length(JsonPointer pointer, Constraint constraint, int bound) {
+            return new Answered(pointer, constraint, bound);
+        }
+
+        @Override
+        public RuntimeException length(List<? extends CharSequence> tokens, Constraint constraint, int bound) {
+            return new Answered(tokens, constraint, bound);
         }
     };
 
@@ -182,8 +192,10 @@ class FormatTest {
         assertEquals("x/%61%7e%30", sink.toString());
         assertEquals(List.of("/%6", Reason.PERCENT, 1),
                 List.of(assertThrows(Answered.class, () -> tight.write(sink, "/%6")).told));
-        assertEquals(List.of(Constraint.MAX_LENGTH, 10),
-                List.of(assertThrows(Answered.class, () -> tight.write(sink, "/".repeat(11))).told));
+        String longer = "/".repeat(11);
+        Object[] told = assertThrows(Answered.class, () -> tight.write(sink, longer)).told;
+        assertEquals(List.of(longer, Constraint.MAX_LENGTH, 10), List.of(told));
+        assertSame(longer, told[0], "the String the write was given");
         assertEquals("x/%61%7e%30", sink.toString());
     }
 
@@ -206,12 +218,22 @@ class FormatTest {
                 List.of(assertThrows(Answered.class, () -> format.readJsonPointer(buffer, 2, 3)).told));
         assertEquals(List.of("/abcdefg", 0, 8, Constraint.MAX_LENGTH, 6),
                 List.of(assertThrows(Answered.class, () -> format.readJsonPointer("/abcdefg")).told));
-        assertEquals(List.of(Constraint.MAX_LENGTH, 6), List.of(assertThrows(Answered.class,
-                () -> format.write(new StringBuilder(), JsonPointer.of("abcdef"))).told));
-        assertEquals(List.of(Constraint.MIN_LENGTH, 2), List.of(assertThrows(Answered.class,
-                () -> format.write(new byte[8], 0, JsonPointer.EMPTY)).told));
-        assertEquals(List.of(Constraint.MIN_LENGTH, 2), List.of(assertThrows(Answered.class,
-                () -> format.write(new StringBuilder(), List.of())).told));
+        // A write's refusal is handed what the write was given, itself, and nothing made from it.
+        JsonPointer longer = JsonPointer.of("abcdef");
+        Object[] told = assertThrows(Answered.class, () -> format.write(new StringBuilder(), longer)).told;
+        assertEquals(List.of(longer, Constraint.MAX_LENGTH, 6), List.of(told));
+        assertSame(longer, told[0]);
+        assertNull(longer.heldText(), "the pointer's text is not made to hand it over");
+        told = assertThrows(Answered.class, () -> format.write(new byte[8], 0, longer)).told;
+        assertSame(longer, told[0]);
+        told = assertThrows(Answered.class, () -> format.write(new byte[8], 0, JsonPointer.EMPTY)).told;
+        assertEquals(List.of(JsonPointer.EMPTY, Constraint.MIN_LENGTH, 2), List.of(told));
+        List<String> none = List.of();
+        told = assertThrows(Answered.class, () -> format.write(new StringBuilder(), none)).told;
+        assertEquals(List.of(none, Constraint.MIN_LENGTH, 2), List.of(told));
+        assertSame(none, told[0], "the list the write was given");
+        List<StringBuilder> tokens = List.of(new StringBuilder("abc"), new StringBuilder("def"));
+        assertSame(tokens, assertThrows(Answered.class, () -> format.write(new StringBuilder(), tokens)).told[0]);
         assertEquals(List.of("ab", Reason.START, 0), List.of(assertThrows(Answered.class,
                 () -> format.write(new StringBuilder(), "ab")).told));
     }

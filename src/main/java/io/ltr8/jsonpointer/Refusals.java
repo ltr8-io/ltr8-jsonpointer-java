@@ -17,6 +17,7 @@ package io.ltr8.jsonpointer;
 
 import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
+import java.util.List;
 
 /**
  * {@link ReadRefusal#throwing()} and {@link WriteRefusal#throwing()}: a caller wanting the library's exceptions is
@@ -45,7 +46,17 @@ final class Refusals {
         }
 
         @Override
-        public RuntimeException length(Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, Constraint constraint, int bound) {
+            return new JsonPointerConstraintException(constraint, bound);
+        }
+
+        @Override
+        public RuntimeException length(JsonPointer pointer, Constraint constraint, int bound) {
+            return new JsonPointerConstraintException(constraint, bound);
+        }
+
+        @Override
+        public RuntimeException length(List<? extends CharSequence> tokens, Constraint constraint, int bound) {
             return new JsonPointerConstraintException(constraint, bound);
         }
     };

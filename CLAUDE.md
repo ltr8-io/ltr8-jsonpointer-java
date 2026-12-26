@@ -243,7 +243,9 @@ Each is easy to break silently; the test that holds it is named.
 - **A refusal holds nothing of the text** (ltr8-io/ltr8-io-standards#64): no message, field, accessor or cause holds a
   character or octet of it or a value made from it, so that it is safe to log; a message states the reason and the
   index, or the bound. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path: a new path
-  is a new row.
+  is a new row. A write's refusal is handed what the write was asked to write, the object itself, and the library's
+  own keeps none of it (`RefusalHoldsNothingOfTheTextTest.noWriteRefusalHoldsAPieceOfTheValue`,
+  `FormatTest.eachRefusalIsToldWhyAndWhereAndItsAnswerIsThrown`, `HubVectorsTest`'s written cases).
 - **No method of `ReadRefusal` or `WriteRefusal` has a default**: a caller answers every kind, and a length refusal is
   never left to a default the caller did not see
   (`FormatSurfaceTest.theRefusalsAnswerAnExceptionForEachKindAndHaveNoDefault`,

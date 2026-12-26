@@ -98,7 +98,17 @@ class FormatParseAllocationTest {
         }
 
         @Override
-        public RuntimeException length(Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, Constraint constraint, int bound) {
+            return ANSWER;
+        }
+
+        @Override
+        public RuntimeException length(JsonPointer pointer, Constraint constraint, int bound) {
+            return ANSWER;
+        }
+
+        @Override
+        public RuntimeException length(List<? extends CharSequence> tokens, Constraint constraint, int bound) {
             return ANSWER;
         }
     };
@@ -108,6 +118,8 @@ class FormatParseAllocationTest {
     private static final JsonPointer POINTER = JsonPointerFormat.STANDARD.readJsonPointer(TEXT);
     private static final JsonPointer UNHELD = JsonPointer.of("foo", "a/b", "é");
     private static final JsonPointer TOO_LONG = JsonPointer.of("0123456789", "0123456789");
+    private static final List<String> TOO_LONG_TOKENS = List.of("0123456789", "0123456789");
+    private static final String TOO_LONG_TEXT = "/0123456789/0123456789";
     private static final List<String> TOKENS = List.of("foo", "a/b", "é");
     private static final byte[] WRITTEN = new byte[64];
     private static final StringBuilder WRITTEN_BUILDER = new StringBuilder(64);
@@ -302,5 +314,13 @@ class FormatParseAllocationTest {
         ledger.none("arrayIndex", () -> sink = JsonPointer.arrayIndex(TEXT, 5, 6) + 0);
         ledger.none("a write refused for its length, a held exception",
                 () -> caught(() -> HELD_REFUSALS.write(WRITTEN_BUILDER, TOO_LONG)));
+        ledger.none("a byte write refused for its length, a held exception",
+                () -> caught(() -> HELD_REFUSALS.write(WRITTEN, 0, TOO_LONG)));
+        ledger.none("a write of a String refused for its length, a held exception",
+                () -> caught(() -> HELD_REFUSALS.write(WRITTEN_BUILDER, TOO_LONG_TEXT)));
+        ledger.none("a write of a String refused for its syntax, a held exception",
+                () -> caught(() -> HELD_REFUSALS.write(WRITTEN_BUILDER, REFUSED)));
+        ledger.atMost("a write by tokens refused for its length, their array copied, a held exception",
+                () -> caught(() -> HELD_REFUSALS.write(WRITTEN_BUILDER, TOO_LONG_TOKENS)), 40);
     }
 }

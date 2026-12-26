@@ -112,6 +112,45 @@ class RefusalHoldsNothingOfTheTextTest {
     }
 
     /**
+     * A write's refusal is handed the value it was asked to write, and the default refusal keeps nothing of it: a
+     * pointer, a caller's tokens and a {@code String}, refused for a length above and below the bound, by a write into
+     * a {@code StringBuilder} and into a {@code byte[]}, in both forms.
+     */
+    @Test
+    void noWriteRefusalHoldsAPieceOfTheValue() throws Exception {
+        List<String> tokens = List.of("QZXWV", "JKQZX");
+        JsonPointer pointer = JsonPointer.of(tokens);
+        int refusals = 0;
+        Set<Constraint> constraints = EnumSet.noneOf(Constraint.class);
+        for (JsonPointerFormat.Form form : JsonPointerFormat.Form.values()) {
+            for (JsonPointerFormat format : List.of(JsonPointerFormat.builder().form(form).maxLength(5).build(),
+                    JsonPointerFormat.builder().form(form).minLength(100).build())) {
+                String text = form == JsonPointerFormat.Form.FRAGMENT ? pointer.fragment() : pointer.text();
+                List<Executable> writes = List.of(
+                        () -> format.write(new StringBuilder(), pointer),
+                        () -> format.write(new byte[64], 0, pointer),
+                        () -> format.write(new StringBuilder(), tokens),
+                        () -> format.write(new StringBuilder(), text));
+                for (Executable write : writes) {
+                    RuntimeException thrown = assertThrows(RuntimeException.class, write);
+                    assertInstanceOf(JsonPointerConstraintException.class, thrown, thrown::getMessage);
+                    assertNull(thrown.getCause(), thrown::getMessage);
+                    constraints.add(((JsonPointerConstraintException) thrown).constraint());
+                    for (String said : said(thrown)) {
+                        assertHoldsNoPiece(text, said);
+                        for (String token : tokens) {
+                            assertHoldsNoPiece(token, said);
+                        }
+                    }
+                    refusals++;
+                }
+            }
+        }
+        assertEquals(EnumSet.allOf(Constraint.class), constraints);
+        assertEquals(16, refusals);
+    }
+
+    /**
      * The fields an exception keeps are the reason and the index, or the constraint and its figure, none of the text,
      * and their base keeps none.
      */

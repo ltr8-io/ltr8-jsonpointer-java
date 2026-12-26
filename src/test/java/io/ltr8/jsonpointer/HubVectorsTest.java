@@ -25,6 +25,7 @@ import io.ltr8.vectors.HubSuite.Format;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -632,6 +633,77 @@ class HubVectorsTest {
         assertRefused(() -> format.write(into, 0, pointer));
         if (into[0] != 0) {
             differences.add(what + ": a refused write(byte[], 0, JsonPointer) wrote into the array");
+        }
+        handed(format, pointer, expected, read, what, differences);
+    }
+
+    /** The exception {@link #HANDED} answers, holding what the write's refusal was handed. */
+    private static final class Handed extends RuntimeException {
+
+        final Object value;
+        final Constraint constraint;
+        final int bound;
+
+        Handed(Object value, Constraint constraint, int bound) {
+            super(null, null, false, false);
+            this.value = value;
+            this.constraint = constraint;
+            this.bound = bound;
+        }
+    }
+
+    private static final WriteRefusal HANDED = new WriteRefusal() {
+
+        @Override
+        public RuntimeException syntax(CharSequence text, Reason reason, int index) {
+            return new IllegalStateException("a write refused for its length was refused for its syntax");
+        }
+
+        @Override
+        public RuntimeException length(CharSequence text, Constraint constraint, int bound) {
+            return new Handed(text, constraint, bound);
+        }
+
+        @Override
+        public RuntimeException length(JsonPointer pointer, Constraint constraint, int bound) {
+            return new Handed(pointer, constraint, bound);
+        }
+
+        @Override
+        public RuntimeException length(List<? extends CharSequence> tokens, Constraint constraint, int bound) {
+            return new Handed(tokens, constraint, bound);
+        }
+    };
+
+    /**
+     * Each refused write hands its refusal what it was asked to write, the very object, with the constraint and the
+     * bound the read of the text refuses: the pointer, into a {@code StringBuilder} and a {@code byte[]}; the pointer's
+     * tokens, by parts; and the text, as a {@code String}.
+     */
+    private static void handed(JsonPointerFormat options, JsonPointer pointer, String expected, Constraint read,
+            String what, List<String> differences) {
+        JsonPointerFormat format = JsonPointerFormat.builder().form(options.form()).minLength(options.minLength())
+                .maxLength(options.maxLength()).writeRefusal(HANDED).build();
+        int bound = read == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
+        List<String> tokens = pointer.tokens();
+        Map<String, Runnable> writes = new LinkedHashMap<>();
+        writes.put("write(StringBuilder, JsonPointer)", () -> format.write(new StringBuilder(), pointer));
+        writes.put("write(byte[], int, JsonPointer)", () -> format.write(new byte[8], 0, pointer));
+        writes.put("write(StringBuilder, List)", () -> format.write(new StringBuilder(), tokens));
+        writes.put("write(StringBuilder, String)", () -> format.write(new StringBuilder(), expected));
+        Map<String, Object> given = Map.of("write(StringBuilder, JsonPointer)", pointer,
+                "write(byte[], int, JsonPointer)", pointer, "write(StringBuilder, List)", tokens,
+                "write(StringBuilder, String)", expected);
+        for (Map.Entry<String, Runnable> write : writes.entrySet()) {
+            try {
+                write.getValue().run();
+                differences.add(what + ": " + write.getKey() + " was not refused");
+            } catch (Handed handed) {
+                if (handed.value != given.get(write.getKey()) || handed.constraint != read || handed.bound != bound) {
+                    differences.add(what + ": " + write.getKey() + "'s refusal was handed " + handed.constraint + " "
+                            + handed.bound + " and not what it was asked to write");
+                }
+            }
         }
     }
 

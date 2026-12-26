@@ -29,20 +29,25 @@ import io.ltr8.jsonpointer.WriteRefusal;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
+import java.lang.reflect.TypeVariable;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
  * A caller shaped as TSON's tie: a type's facets, as TSON's records hold an atom's, made into one configured format,
- * and a field's Java type bound to method handles on it, {@code (CharSequence)T} and {@code (StringBuilder,T)void}, by
- * rule and with no table: the read is {@code read} and the type's simple name, so {@code readJsonPointer} and
- * {@code readString}; the write is {@code write} of the type. A type of the caller's own is read through
- * {@code readValue} with its value function inserted when the tie is made, and written through the write of its parts,
- * the record's components, in order. TSON has no type of a JSON Pointer; {@code PointerType} is this test's, of the
- * shape of TSON's text facets, and nothing of TSON is used.
+ * and a field's Java type bound to method handles on it, {@code (CharSequence)T}, {@code (CharSequence,int,int)T}
+ * and {@code (StringBuilder,T)void}, by signature alone, as TSON's tie binds them: no name and no table, so the format
+ * must offer exactly one public method of each shape for each type it reads. A type of the caller's own is read through
+ * the read whose last parameter takes its value function, inserted when the tie is made, and written through the write
+ * of its parts, the record's components, in order. TSON has no type of a JSON Pointer; {@code PointerType} is this
+ * test's, of the shape of TSON's text facets, and nothing of TSON is used.
  */
 class TsonTieTest {
 
@@ -87,47 +92,69 @@ class TsonTieTest {
 
     // The tie: a Java type to its read and its write, each a method handle bound to the format.
 
-    record Tie(MethodHandle read, MethodHandle write) {
+    record Tie(MethodHandle read, MethodHandle ranged, MethodHandle write) {
     }
 
     private static final MethodHandles.Lookup PUBLIC = MethodHandles.publicLookup();
 
-    /** The name of the read of {@code type}, by the one rule: {@code read} and the type's simple name. */
-    private static String readOf(Class<?> type) {
-        String name = type.getSimpleName();
-        return "read" + Character.toUpperCase(name.charAt(0)) + name.substring(1);
+    /**
+     * The one public instance method of {@code of} that returns {@code result} and takes {@code parameters}, whatever
+     * its name: none is no tie, and two would be a choice the tie cannot make.
+     */
+    static Method byShape(Class<?> of, Class<?> result, Class<?>... parameters) throws NoSuchMethodException {
+        List<Method> found = new ArrayList<>();
+        for (Method method : of.getMethods()) {
+            if (!Modifier.isStatic(method.getModifiers()) && method.getReturnType() == result
+                    && !(method.getGenericReturnType() instanceof TypeVariable<?>)
+                    && Arrays.equals(method.getParameterTypes(), parameters)) {
+                found.add(method);
+            }
+        }
+        if (found.size() != 1) {
+            throw new NoSuchMethodException(found.size() + " methods of " + of.getSimpleName() + " are "
+                    + methodType(result, parameters));
+        }
+        return found.get(0);
     }
 
-    /** The read and the write of {@code type} on {@code format}, found by name and type alone, at configuration. */
+    /** The read, the ranged read and the write of {@code type} on {@code format}, found by their shapes alone. */
     static Tie tie(Object format, Class<?> type) throws ReflectiveOperationException {
         Class<?> of = format.getClass();
-        MethodHandle read = PUBLIC.findVirtual(of, readOf(type), methodType(type, CharSequence.class)).bindTo(format);
-        MethodHandle write = PUBLIC.findVirtual(of, "write", methodType(void.class, StringBuilder.class, type))
+        MethodHandle read = PUBLIC.unreflect(byShape(of, type, CharSequence.class)).bindTo(format);
+        MethodHandle ranged = PUBLIC.unreflect(byShape(of, type, CharSequence.class, int.class, int.class))
                 .bindTo(format);
-        return new Tie(read, write);
+        MethodHandle write = PUBLIC.unreflect(byShape(of, void.class, StringBuilder.class, type)).bindTo(format);
+        return new Tie(read, ranged, write);
     }
 
     /**
-     * The read and the write of a record of the caller's own: {@code readValue} of the format's value function that
+     * The read and the write of a record of the caller's own: the read of a text and of the value function that
      * {@code value} is, inserted here, and the write of the record's components, in order, as the value function is
-     * handed them.
+     * handed them. Each is found by its shape.
      */
     static Tie tieRecord(Object format, Class<? extends Record> type, Object value, MethodHandles.Lookup lookup)
             throws ReflectiveOperationException {
         Class<?> of = format.getClass();
         Method readValue = null;
+        Method rangedValue = null;
         for (Method method : of.getMethods()) {
-            if (method.getName().equals("readValue") && method.getParameterCount() == 2
-                    && method.getParameterTypes()[0] == CharSequence.class
-                    && method.getParameterTypes()[1].isInstance(value)) {
-                readValue = method;
+            Class<?>[] parameters = method.getParameterTypes();
+            if (method.getGenericReturnType() instanceof TypeVariable<?> && parameters.length > 1
+                    && parameters[0] == CharSequence.class && parameters[parameters.length - 1].isInstance(value)) {
+                if (parameters.length == 2) {
+                    readValue = method;
+                } else if (parameters.length == 4 && parameters[1] == int.class && parameters[2] == int.class) {
+                    rangedValue = method;
+                }
             }
         }
-        if (readValue == null) {
-            throw new NoSuchMethodException("no readValue of " + of.getSimpleName() + " takes " + value);
+        if (readValue == null || rangedValue == null) {
+            throw new NoSuchMethodException("no read of " + of.getSimpleName() + " takes " + value);
         }
         MethodHandle read = MethodHandles.insertArguments(PUBLIC.unreflect(readValue).bindTo(format), 1, value)
                 .asType(methodType(type, CharSequence.class));
+        MethodHandle ranged = MethodHandles.insertArguments(PUBLIC.unreflect(rangedValue).bindTo(format), 3, value)
+                .asType(methodType(type, CharSequence.class, int.class, int.class));
         RecordComponent[] components = type.getRecordComponents();
         Class<?>[] parts = new Class<?>[components.length + 1];
         parts[0] = StringBuilder.class;
@@ -138,23 +165,46 @@ class TsonTieTest {
             accessors[i] = lookup.unreflect(components[i].getAccessor());
             reorder[i + 1] = 1;
         }
-        MethodHandle byParts = PUBLIC.findVirtual(of, "write", methodType(void.class, parts)).bindTo(format);
+        MethodHandle byParts = PUBLIC.unreflect(byShape(of, void.class, parts)).bindTo(format);
         MethodHandle write = MethodHandles.permuteArguments(MethodHandles.filterArguments(byParts, 1, accessors),
                 methodType(void.class, StringBuilder.class, type), reorder);
-        return new Tie(read, write);
+        return new Tie(read, ranged, write);
     }
 
     // The tie in use.
 
     private static final PointerType ANY = new PointerType(Optional.empty(), Optional.empty(), Optional.empty());
 
+    /**
+     * The format offers exactly one read of each shape and one write for each host type it reads, and a type it reads
+     * is exactly one it writes: the tie finds the same methods whatever they are named.
+     */
     @Test
-    void eachHandleIsOfTheExactType() throws ReflectiveOperationException {
+    void eachHostTypeHasOneReadOfEachShapeAndOneWrite() throws ReflectiveOperationException {
+        Set<Class<?>> read = new HashSet<>();
+        Set<Class<?>> written = new HashSet<>();
+        for (Method method : JsonPointerFormat.class.getMethods()) {
+            Class<?>[] parameters = method.getParameterTypes();
+            boolean generic = method.getGenericReturnType() instanceof TypeVariable<?>;
+            if (Modifier.isStatic(method.getModifiers()) || generic) {
+                continue;
+            }
+            if (Arrays.equals(parameters, new Class<?>[] {CharSequence.class})) {
+                read.add(method.getReturnType());
+            } else if (method.getReturnType() == void.class && parameters.length == 2
+                    && parameters[0] == StringBuilder.class) {
+                written.add(parameters[1]);
+            }
+        }
+        // boolean and Optional are isValid and the tryReads, which the tie does not bind; List is the write by parts.
+        assertEquals(Set.of(JsonPointer.class, String.class, boolean.class, Optional.class), read);
+        assertEquals(Set.of(JsonPointer.class, String.class, List.class), written);
         for (Class<?> type : List.of(JsonPointer.class, String.class)) {
             for (PointerType facets : List.of(ANY, new PointerType(Optional.of("fragment"), Optional.empty(),
                     Optional.of(64L)))) {
                 Tie tie = tie(configure(facets), type);
                 assertEquals(methodType(type, CharSequence.class), tie.read().type());
+                assertEquals(methodType(type, CharSequence.class, int.class, int.class), tie.ranged().type());
                 assertEquals(methodType(void.class, StringBuilder.class, type), tie.write().type());
             }
         }
@@ -168,6 +218,7 @@ class TsonTieTest {
                 JsonPointer.class);
         JsonPointer read = (JsonPointer) text.read().invokeExact((CharSequence) "/a~1b/0");
         assertEquals(JsonPointer.of("a/b", "0"), read);
+        assertEquals(read, (JsonPointer) text.ranged().invokeExact((CharSequence) "x=/a~1b/0;", 2, 9));
         StringBuilder sink = new StringBuilder();
         text.write().invokeExact(sink, read);
         assertEquals("/a~1b/0", sink.toString());
@@ -228,6 +279,7 @@ class TsonTieTest {
         assertEquals(methodType(void.class, StringBuilder.class, Path.class), path.write().type());
         Path read = (Path) path.read().invokeExact((CharSequence) "/a~1b//~0");
         assertEquals(new Path(List.of("a/b", "", "~")), read);
+        assertEquals(read, (Path) path.ranged().invokeExact((CharSequence) "[/a~1b//~0]", 1, 10));
         StringBuilder sink = new StringBuilder();
         path.write().invokeExact(sink, read);
         assertEquals("/a~1b//~0", sink.toString());
@@ -238,7 +290,10 @@ class TsonTieTest {
                 MethodHandles.lookup()), "a value function the format does not take is refused at configuration");
     }
 
-    /** The caller's own refusal words the read's refusal; the write's stays the library's unless it is given one. */
+    /**
+     * The caller's own refusals word the message, the write's from the value it was asked to write: a tie binds the
+     * write once, as {@code (StringBuilder,T)void}, so the refusal on the builder is the only place the value is seen.
+     */
     @Test
     void theCallersRefusalIsTheFormatsAndTheTieIsUnchanged() throws Throwable {
         JsonPointerFormat format = JsonPointerFormat.builder().maxLength(8).readRefusal(DIAGNOSE_READ)
@@ -251,8 +306,23 @@ class TsonTieTest {
                     }
 
                     @Override
-                    public RuntimeException length(JsonPointerConstraintException.Constraint constraint, int bound) {
-                        return new Diagnostic("cannot write: " + constraint + " " + bound);
+                    public RuntimeException length(CharSequence text, JsonPointerConstraintException.Constraint
+                            constraint, int bound) {
+                        return new Diagnostic("cannot write " + text.length() + " characters: " + constraint);
+                    }
+
+                    @Override
+                    public RuntimeException length(JsonPointer pointer, JsonPointerConstraintException.Constraint
+                            constraint, int bound) {
+                        return new Diagnostic("cannot write the pointer of " + pointer.tokens() + ": its text is "
+                                + (constraint == JsonPointerConstraintException.Constraint.MAX_LENGTH
+                                ? "longer than " : "shorter than ") + bound + " code points");
+                    }
+
+                    @Override
+                    public RuntimeException length(List<? extends CharSequence> tokens,
+                            JsonPointerConstraintException.Constraint constraint, int bound) {
+                        return new Diagnostic("cannot write the tokens " + tokens + ": " + constraint + " " + bound);
                     }
                 }).build();
         Tie tie = tie(format, JsonPointer.class);
@@ -262,8 +332,16 @@ class TsonTieTest {
         assertEquals("the pointer breaks MAX_LENGTH 8", assertThrows(Diagnostic.class, () -> {
             JsonPointer unused = (JsonPointer) tie.read().invokeExact((CharSequence) "/abcdefgh");
         }).getMessage());
-        assertEquals("cannot write: MAX_LENGTH 8", assertThrows(Diagnostic.class, () -> {
-            tie.write().invokeExact(new StringBuilder(), JsonPointer.of("abcdefgh"));
+        assertEquals("cannot write the pointer of [abcdefgh]: its text is longer than 8 code points",
+                assertThrows(Diagnostic.class, () -> {
+                    tie.write().invokeExact(new StringBuilder(), JsonPointer.of("abcdefgh"));
+                }).getMessage());
+        Tie text = tie(format, String.class);
+        assertEquals("cannot write 9 characters: MAX_LENGTH", assertThrows(Diagnostic.class, () -> {
+            text.write().invokeExact(new StringBuilder(), "/abcdefgh");
+        }).getMessage());
+        assertEquals("cannot write: ESCAPE at 3", assertThrows(Diagnostic.class, () -> {
+            text.write().invokeExact(new StringBuilder(), "/a/~2");
         }).getMessage());
     }
 }

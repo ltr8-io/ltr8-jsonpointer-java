@@ -65,7 +65,8 @@ what a URI parser hands back as the fragment, `java.net.URI.getRawFragment()` am
 other character the production does not admit, so `#/foo` is refused at index 0; a caller holding the whole URI
 reads the range after its `#`. The fragment is a URI's, not an IRI's: a character beyond ASCII is refused, and must
 be percent-encoded. Percent-encoding is read in either case, any octet may be percent-encoded, and the decoded
-octets are the pointer's text: `%2F` is a `/` and separates tokens, and `%7E%30` is the escape `~0`. A fragment is
+octets are the pointer's text: `%2F` is a `/` and separates tokens, and `%7E0`, `~%30` and `%7E%30` are each the
+escape `~0`. A fragment is
 written with the fewest percent-encodings, in upper case, as RFC 3986 §2.1 recommends, so it may differ from the
 spelling read; `JsonPointerFormat.FRAGMENT.readJsonPointer("/%61").fragment()` is `/a`.
 
@@ -208,9 +209,13 @@ generic in what it reads.
 - **The refusals** are on the builder: `readRefusal(ReadRefusal)` and `writeRefusal(WriteRefusal)`. Each method answers
   the exception to throw, and never a value; `ReadRefusal.throwing()` and `WriteRefusal.throwing()`, the default,
   answer `JsonPointerSyntaxException` and `JsonPointerConstraintException`. A read's `syntax` and `length` are handed
-  the text, its range, and the reason and index or the constraint and bound; a write's `syntax` is handed the
-  `String` it refused, and its `length` the constraint and bound. A refusal that answers null is a
-  `NullPointerException`.
+  the text, its range, and the reason and index or the constraint and bound. A write's refusal is handed what the write
+  was asked to write, itself and with nothing made from it, so that a caller who binds a write once can word a
+  message that names the value: `syntax(text, reason, index)` and `length(text, constraint, bound)` of a `String`,
+  `length(pointer, constraint, bound)` of a pointer, into a `StringBuilder` or a `byte[]`, and
+  `length(tokens, constraint, bound)` of a caller's tokens. Four methods: a `String` may be refused for its syntax or
+  its length, and a pointer and tokens, which are always a pointer, for their length alone. The library's own
+  exceptions keep nothing of what they are handed. A refusal that answers null is a `NullPointerException`.
 - **A write** appends the text that the same format reads back as the same pointer, and refuses where that read would
   refuse it. A pointer is always a pointer, so it is refused only for its length: one whose text is longer than the
   format's `maxLength`, or shorter than its `minLength`, is refused, and nothing is appended or written.

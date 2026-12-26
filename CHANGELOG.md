@@ -16,13 +16,14 @@ be a major version.
   `String` into a `StringBuilder`, and of a `JsonPointer` into a `byte[]`, each held to the format's options, with
   `violation` to ask first.
 - `ReadRefusal` and `WriteRefusal`, whose methods answer the exception a refused read or write throws, and never a
-  value. `throwing()` of each is the default.
+  value. `throwing()` of each is the default. A write's refusal is handed what the write was asked to write: the
+  `String`, the `JsonPointer` or the caller's tokens, in four methods. The library's exceptions keep none of it.
 - Removed: `JsonPointerParser` and its builder, `JsonPointerRefusal`, `JsonPointer.parser()` and `fragmentParser()`,
   `JsonPointer`'s static `parse`, `tryParse`, `isValid` and their fragment forms, and its `writeText` and
   `writeFragment`. The README's table gives the call that replaces each.
 - A write is now held to the format's `maxLength` and `minLength`, as a read is. `text()` and `fragment()` are not.
 - The README and the Javadoc of `JsonPointer.parseFragment` said `%7E30` is the escape `~0`. It is not: it decodes to
-  `~3`, and is refused. `%7E%30` is.
+  `~30`, whose `~3` is no escape, and is refused. `%7E0`, `~%30` and `%7E%30` are each the escape `~0`.
 
 ## 1.0.0 - 2026-12-17
 

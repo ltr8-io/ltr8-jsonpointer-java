@@ -17,30 +17,48 @@ package io.ltr8.jsonpointer;
 
 import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
+import java.util.List;
 
 /**
  * What a write of a {@link JsonPointerFormat} throws in place of the text of a value it refuses: the format is built
  * with one, and throws what it answers. A write refuses where the format's read would refuse the text it would write.
- * Each method answers the exception to throw, which must not be null; it is called only where a write refuses, and
- * the destination is then as it was. No method has a default.
+ * Each method is handed what the write was asked to write, as it was given and with nothing made from it, so that a
+ * caller who binds a write once can word a message that names the value; and it answers the exception to throw, which
+ * must not be null. It is called only where a write refuses, and the destination is then as it was. Nothing handed is
+ * to be retained past the call. No method has a default.
+ *
+ * <p>Four methods: a {@code String} is refused for its syntax or its length, and a pointer and a caller's tokens, which
+ * are always a pointer, for their length alone.
  */
 public interface WriteRefusal {
 
     /**
      * The exception for {@code text}, a {@code String} to be written as it is, which the format's read refuses for
-     * {@code reason} at {@code index}, an index into {@code text}. The text must not be retained past the call.
+     * {@code reason} at {@code index}, an index into {@code text}.
      */
     RuntimeException syntax(CharSequence text, Reason reason, int index);
 
     /**
-     * The exception for a text to be written, made from a value or given as a {@code String}, whose length in code
-     * points {@code constraint} refuses: {@code bound} is the format's {@code minLength} or {@code maxLength}.
+     * The exception for {@code text}, a {@code String} to be written as it is, whose length in code points
+     * {@code constraint} refuses: {@code bound} is the format's {@code minLength} or {@code maxLength}.
      */
-    RuntimeException length(Constraint constraint, int bound);
+    RuntimeException length(CharSequence text, Constraint constraint, int bound);
+
+    /**
+     * The exception for {@code pointer}, to be written into a {@code StringBuilder} or a {@code byte[]}, whose text's
+     * length in code points in the format's form {@code constraint} refuses. The text is not made to be handed.
+     */
+    RuntimeException length(JsonPointer pointer, Constraint constraint, int bound);
+
+    /**
+     * The exception for the pointer of {@code tokens}, the list a write by tokens was given, whose text's length in
+     * code points in the format's form {@code constraint} refuses.
+     */
+    RuntimeException length(List<? extends CharSequence> tokens, Constraint constraint, int bound);
 
     /**
      * The refusal a format writes with where it is given none: a {@link JsonPointerSyntaxException} or a
-     * {@link JsonPointerConstraintException}, as a read of the text would throw, holding nothing of the text.
+     * {@link JsonPointerConstraintException}, as a read of the text would throw, holding nothing of what it is handed.
      */
     static WriteRefusal throwing() {
         return Refusals.WRITE;

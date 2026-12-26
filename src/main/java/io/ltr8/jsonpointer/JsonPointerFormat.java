@@ -53,8 +53,8 @@ import java.util.Optional;
  * <p>A write appends the text that a read of this format gives back as the same pointer: in the text form the one
  * text a pointer has, and in the fragment form the spelling with the fewest percent-encodings, in upper case. It
  * refuses where that read would refuse the text, which for a pointer is only for its length, through the format's
- * {@link WriteRefusal}, and the destination is then as it was. A write of a {@code String} appends it as given, where
- * a read of it would succeed.
+ * {@link WriteRefusal}, handed what the write was asked to write, and the destination is then as it was. A write of a
+ * {@code String} appends it as given, where a read of it would succeed.
  *
  * <p>Text and octets must not change during a call, and nothing retains them after the call returns, save that a
  * pointer read from a whole {@code String} in the text form holds it as its {@link JsonPointer#text()}. Every method
@@ -94,8 +94,8 @@ public final class JsonPointerFormat {
          * The pointer's URI fragment identifier, §6: RFC 3986's {@code fragment}, without the {@code #} before it,
          * percent-decoded to octets that must be UTF-8, which are the pointer's text. Percent-encoding is read in
          * either case, and any octet may be percent-encoded: {@code %2F} is a {@code /} and separates tokens, and
-         * {@code %7E%30} is the escape {@code ~0}. The {@code #} is refused as any other character the production
-         * does not admit.
+         * {@code %7E0}, {@code ~%30} and {@code %7E%30} are each the escape {@code ~0}. The {@code #} is refused as
+         * any other character the production does not admit.
          */
         FRAGMENT
     }
@@ -427,8 +427,7 @@ public final class JsonPointerFormat {
      */
     public void write(StringBuilder sink, JsonPointer pointer) {
         Objects.requireNonNull(sink, "sink");
-        Objects.requireNonNull(pointer, "pointer");
-        judgeWritten(pointer.tokens);
+        judgeWritten(Objects.requireNonNull(pointer, "pointer"));
         String held = pointer.heldText();
         if (fragment) {
             PointerText.appendFragment(sink, pointer.tokens);
@@ -453,7 +452,10 @@ public final class JsonPointerFormat {
     public void write(StringBuilder sink, List<? extends CharSequence> tokens) {
         Objects.requireNonNull(sink, "sink");
         CharSequence[] parts = parts(tokens);
-        judgeWritten(parts);
+        Constraint broken = broken(parts);
+        if (broken != null) {
+            throw writeRefusal.length(tokens, broken, bound(broken));
+        }
         if (fragment) {
             PointerText.appendFragment(sink, parts);
         } else {
@@ -472,8 +474,8 @@ public final class JsonPointerFormat {
         Objects.requireNonNull(sink, "sink");
         long judged = judge(Objects.requireNonNull(text, "text"), 0, text.length());
         if (judged < 0) {
-            throw judged == TOO_LONG ? writeRefusal.length(Constraint.MAX_LENGTH, maxLength)
-                    : judged == TOO_SHORT ? writeRefusal.length(Constraint.MIN_LENGTH, minLength)
+            throw judged == TOO_LONG ? writeRefusal.length(text, Constraint.MAX_LENGTH, maxLength)
+                    : judged == TOO_SHORT ? writeRefusal.length(text, Constraint.MIN_LENGTH, minLength)
                     : writeRefusal.syntax(text, PointerScanner.reason(judged), PointerScanner.index(judged));
         }
         sink.append(text);
@@ -493,8 +495,7 @@ public final class JsonPointerFormat {
      */
     public int write(byte[] destination, int offset, JsonPointer pointer) {
         Objects.requireNonNull(destination, "destination");
-        Objects.requireNonNull(pointer, "pointer");
-        judgeWritten(pointer.tokens);
+        judgeWritten(Objects.requireNonNull(pointer, "pointer"));
         return fragment ? PointerText.writeFragment(pointer.tokens, destination, offset)
                 : PointerText.writeText(pointer.tokens, destination, offset);
     }
@@ -518,11 +519,16 @@ public final class JsonPointerFormat {
         return Optional.ofNullable(broken(parts(tokens)));
     }
 
-    private void judgeWritten(CharSequence[] tokens) {
-        Constraint broken = broken(tokens);
+    /** Refuses {@code pointer} through the write refusal, handed the pointer, where its text's length is refused. */
+    private void judgeWritten(JsonPointer pointer) {
+        Constraint broken = broken(pointer.tokens);
         if (broken != null) {
-            throw writeRefusal.length(broken, broken == Constraint.MAX_LENGTH ? maxLength : minLength);
+            throw writeRefusal.length(pointer, broken, bound(broken));
         }
+    }
+
+    private int bound(Constraint broken) {
+        return broken == Constraint.MAX_LENGTH ? maxLength : minLength;
     }
 
     private Constraint broken(CharSequence[] tokens) {
