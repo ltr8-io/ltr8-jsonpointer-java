@@ -35,8 +35,8 @@ final class Refusals {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                Constraint constraint, long bound) {
-            return new JsonPointerConstraintException(constraint, bound);
+                Constraint constraint) {
+            return Refusals.length(format, constraint);
         }
     };
 
@@ -48,22 +48,27 @@ final class Refusals {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long bound) {
-            return new JsonPointerConstraintException(constraint, bound);
+        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint) {
+            return Refusals.length(format, constraint);
         }
 
         @Override
-        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint,
-                long bound) {
-            return new JsonPointerConstraintException(constraint, bound);
+        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint) {
+            return Refusals.length(format, constraint);
         }
 
         @Override
         public RuntimeException length(List<? extends CharSequence> tokens, JsonPointerFormat format,
-                Constraint constraint, long bound) {
-            return new JsonPointerConstraintException(constraint, bound);
+                Constraint constraint) {
+            return Refusals.length(format, constraint);
         }
     };
+
+    /** The library's refusal of a length, holding the bound in force that {@code constraint} names. */
+    private static JsonPointerConstraintException length(JsonPointerFormat format, Constraint constraint) {
+        return new JsonPointerConstraintException(constraint,
+                constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength());
+    }
 
     private Refusals() {
     }

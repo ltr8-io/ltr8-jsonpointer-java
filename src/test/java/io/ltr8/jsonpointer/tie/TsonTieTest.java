@@ -73,7 +73,9 @@ class TsonTieTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to,
-                JsonPointerFormat format, JsonPointerConstraintException.Constraint constraint, long bound) {
+                JsonPointerFormat format, JsonPointerConstraintException.Constraint constraint) {
+            long bound = constraint == JsonPointerConstraintException.Constraint.MAX_LENGTH
+                    ? format.maxLength() : format.minLength();
             return new Diagnostic("the pointer breaks " + constraint + " " + bound);
         }
     };
@@ -307,13 +309,15 @@ class TsonTieTest {
 
                     @Override
                     public RuntimeException length(CharSequence text, JsonPointerFormat format,
-                            JsonPointerConstraintException.Constraint constraint, long bound) {
+                            JsonPointerConstraintException.Constraint constraint) {
                         return new Diagnostic("cannot write " + text.length() + " characters: " + constraint);
                     }
 
                     @Override
                     public RuntimeException length(JsonPointer pointer, JsonPointerFormat format,
-                            JsonPointerConstraintException.Constraint constraint, long bound) {
+                            JsonPointerConstraintException.Constraint constraint) {
+                        long bound = constraint == JsonPointerConstraintException.Constraint.MAX_LENGTH
+                                ? format.maxLength() : format.minLength();
                         return new Diagnostic("cannot write the pointer of " + pointer.tokens() + ": its text is "
                                 + (constraint == JsonPointerConstraintException.Constraint.MAX_LENGTH
                                 ? "longer than " : "shorter than ") + bound + " code points");
@@ -321,7 +325,9 @@ class TsonTieTest {
 
                     @Override
                     public RuntimeException length(List<? extends CharSequence> tokens,
-                            JsonPointerFormat format, JsonPointerConstraintException.Constraint constraint, long bound) {
+                            JsonPointerFormat format, JsonPointerConstraintException.Constraint constraint) {
+                        long bound = constraint == JsonPointerConstraintException.Constraint.MAX_LENGTH
+                                ? format.maxLength() : format.minLength();
                         return new Diagnostic("cannot write the tokens " + tokens + ": " + constraint + " " + bound);
                     }
                 }).build();

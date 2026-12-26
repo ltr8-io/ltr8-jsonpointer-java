@@ -32,7 +32,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.Random;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -80,7 +79,8 @@ class FormatTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                Constraint constraint, long bound) {
+                Constraint constraint) {
+            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
             return new Answered(text.toString(), from, to, constraint, bound).by(format);
         }
     };
@@ -93,18 +93,21 @@ class FormatTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long bound) {
+        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint) {
+            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
             return new Answered(text, constraint, bound).by(format);
         }
 
         @Override
-        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint, long bound) {
+        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint) {
+            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
             return new Answered(pointer, constraint, bound).by(format);
         }
 
         @Override
         public RuntimeException length(List<? extends CharSequence> tokens, JsonPointerFormat format,
-                Constraint constraint, long bound) {
+                Constraint constraint) {
+            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
             return new Answered(tokens, constraint, bound).by(format);
         }
     };
@@ -263,8 +266,7 @@ class FormatTest {
                 }
                 broken++;
                 assertEquals(Form.FRAGMENT, format.form(), text);
-                assertTrue(format.minLength().isPresent(), text);
-                assertTrue(written.codePointCount(0, written.length()) < format.minLength().getAsLong(), text);
+                assertTrue(written.codePointCount(0, written.length()) < format.minLength(), text);
                 assertTrue(written.length() < text.length(), text);
                 assertEquals(Constraint.MIN_LENGTH, assertThrows(JsonPointerConstraintException.class,
                         () -> format.write(new StringBuilder(), value), text).constraint());
@@ -361,7 +363,7 @@ class FormatTest {
                 () -> format.write(new StringBuilder(), "/abcdefg"))) {
             Answered answered = assertThrows(Answered.class, refused);
             assertSame(format, answered.format);
-            assertEquals(OptionalLong.of(6), answered.format.maxLength());
+            assertEquals(6L, answered.format.maxLength());
         }
     }
 
@@ -378,7 +380,7 @@ class FormatTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                    Constraint constraint, long bound) {
+                    Constraint constraint) {
                 throw new AssertionError("length is called");
             }
         };
@@ -506,25 +508,23 @@ class FormatTest {
 
     @Test
     void theBuilderHasTheFormsBoundsAndRefusesWhatNoFormatHas() {
-        // An accessor answers what the builder was given, empty where it was given nothing; the defaults are held.
-        assertEquals(List.of(Form.TEXT, OptionalLong.empty(), OptionalLong.empty()), List.of(
-                JsonPointerFormat.STANDARD.form(), JsonPointerFormat.STANDARD.minLength(),
-                JsonPointerFormat.STANDARD.maxLength()));
-        assertEquals(List.of(Form.FRAGMENT, OptionalLong.empty(), OptionalLong.empty()), List.of(
-                JsonPointerFormat.FRAGMENT.form(), JsonPointerFormat.FRAGMENT.minLength(),
-                JsonPointerFormat.FRAGMENT.maxLength()));
+        // An accessor answers what holds in the format, the default where nothing was given, and the default is held.
+        assertEquals(List.of(Form.TEXT, 0L, 1_024L), List.of(JsonPointerFormat.STANDARD.form(),
+                JsonPointerFormat.STANDARD.minLength(), JsonPointerFormat.STANDARD.maxLength()));
+        assertEquals(List.of(Form.FRAGMENT, 0L, 8_192L), List.of(JsonPointerFormat.FRAGMENT.form(),
+                JsonPointerFormat.FRAGMENT.minLength(), JsonPointerFormat.FRAGMENT.maxLength()));
+        assertEquals(List.of(Form.TEXT, 0L, 1_024L), List.of(JsonPointerFormat.builder().build().form(),
+                JsonPointerFormat.builder().build().minLength(), JsonPointerFormat.builder().build().maxLength()));
+        assertEquals(8_192L, JsonPointerFormat.builder().form(Form.FRAGMENT).build().maxLength(),
+                "the default follows the form");
         assertTrue(JsonPointerFormat.STANDARD.isValid("/".repeat(1_024)));
         assertFalse(JsonPointerFormat.STANDARD.isValid("/".repeat(1_025)));
         assertTrue(JsonPointerFormat.FRAGMENT.isValid("/".repeat(8_192)));
         assertFalse(JsonPointerFormat.FRAGMENT.isValid("/".repeat(8_193)));
         JsonPointerFormat.Builder builder = JsonPointerFormat.builder().maxLength(10).maxLength(20).minLength(3);
-        assertEquals(List.of(OptionalLong.of(3), OptionalLong.of(20)), List.of(builder.build().minLength(),
-                builder.build().maxLength()));
-        assertEquals(OptionalLong.of(0), JsonPointerFormat.builder().minLength(0).build().minLength(),
-                "a figure given is answered, the default's included");
-        assertEquals(OptionalLong.of(8_192), JsonPointerFormat.builder().maxLength(8_192).build().maxLength());
-        assertEquals(OptionalLong.of(65_536), JsonPointerFormat.builder().maxLength(65_536).form(Form.FRAGMENT)
-                .build().maxLength());
+        assertEquals(List.of(3L, 20L), List.of(builder.build().minLength(), builder.build().maxLength()));
+        assertEquals(8_192L, JsonPointerFormat.builder().maxLength(8_192).build().maxLength());
+        assertEquals(65_536L, JsonPointerFormat.builder().maxLength(65_536).form(Form.FRAGMENT).build().maxLength());
         assertEquals("maxLength, " + Long.MAX_VALUE + ", is greater than 8192, the most it may be", assertThrows(
                 IllegalArgumentException.class, () -> JsonPointerFormat.builder().maxLength(Long.MAX_VALUE).build())
                 .getMessage(), "a figure past an int is refused, never cut to one");
@@ -593,7 +593,7 @@ class FormatTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                    Constraint constraint, long bound) {
+                    Constraint constraint) {
                 return null;
             }
         };

@@ -106,9 +106,6 @@ public final class JsonPointerFormat {
     /** The bounds in force: the given, or the form's default. */
     private final int minLength;
     private final int maxLength;
-    /** The bounds as the builder was given them, which the accessors answer. */
-    private final OptionalLong givenMinLength;
-    private final OptionalLong givenMaxLength;
     private final ReadRefusal readRefusal;
     private final WriteRefusal writeRefusal;
 
@@ -117,8 +114,6 @@ public final class JsonPointerFormat {
         fragment = builder.form == Form.FRAGMENT;
         this.minLength = minLength;
         this.maxLength = maxLength;
-        givenMinLength = builder.minLength;
-        givenMaxLength = builder.maxLength;
         readRefusal = builder.readRefusal;
         writeRefusal = builder.writeRefusal;
     }
@@ -133,17 +128,17 @@ public final class JsonPointerFormat {
         return form;
     }
 
-    /** The least length of a text, in code points, as it was given: empty where it was not, and none is held. */
-    public OptionalLong minLength() {
-        return givenMinLength;
+    /** The least length of a text in force, in code points: what the builder was given, else 0. */
+    public long minLength() {
+        return minLength;
     }
 
     /**
-     * The greatest length of a text, in code points, as it was given: empty where it was not, and the form's default
-     * is held, 1,024 in the text form and 8,192 in the fragment form.
+     * The greatest length of a text in force, in code points: what the builder was given, else the form's default,
+     * 1,024 in the text form and 8,192 in the fragment form.
      */
-    public OptionalLong maxLength() {
-        return givenMaxLength;
+    public long maxLength() {
+        return maxLength;
     }
 
     // ---- The pointer ----
@@ -467,7 +462,7 @@ public final class JsonPointerFormat {
         CharSequence[] parts = parts(tokens);
         Constraint broken = broken(parts);
         if (broken != null) {
-            throw writeRefusal.length(tokens, this, broken, bound(broken));
+            throw writeRefusal.length(tokens, this, broken);
         }
         if (fragment) {
             PointerText.appendFragment(sink, parts);
@@ -487,8 +482,8 @@ public final class JsonPointerFormat {
         Objects.requireNonNull(sink, "sink");
         long judged = judge(Objects.requireNonNull(text, "text"), 0, text.length());
         if (judged < 0) {
-            throw judged == TOO_LONG ? writeRefusal.length(text, this, Constraint.MAX_LENGTH, maxLength)
-                    : judged == TOO_SHORT ? writeRefusal.length(text, this, Constraint.MIN_LENGTH, minLength)
+            throw judged == TOO_LONG ? writeRefusal.length(text, this, Constraint.MAX_LENGTH)
+                    : judged == TOO_SHORT ? writeRefusal.length(text, this, Constraint.MIN_LENGTH)
                     : writeRefusal.syntax(text, this, PointerScanner.reason(judged), PointerScanner.index(judged));
         }
         sink.append(text);
@@ -515,8 +510,8 @@ public final class JsonPointerFormat {
 
     /**
      * Whether {@link #write(StringBuilder, JsonPointer)} of {@code pointer} would write it, and not refuse it. No text
-     * is made, nothing is allocated, and neither refusal is called. A caller who wants the constraint and the bound
-     * writes, and the format's {@link WriteRefusal} is handed them with the pointer.
+     * is made, nothing is allocated, and neither refusal is called. A caller who wants the constraint writes, and
+     * the format's {@link WriteRefusal} is handed it with the pointer and the format.
      *
      * @throws NullPointerException if {@code pointer} is null
      */
@@ -546,12 +541,8 @@ public final class JsonPointerFormat {
     private void judgeWritten(JsonPointer pointer) {
         Constraint broken = broken(pointer.tokens);
         if (broken != null) {
-            throw writeRefusal.length(pointer, this, broken, bound(broken));
+            throw writeRefusal.length(pointer, this, broken);
         }
-    }
-
-    private int bound(Constraint broken) {
-        return broken == Constraint.MAX_LENGTH ? maxLength : minLength;
     }
 
     private Constraint broken(CharSequence[] tokens) {
@@ -622,10 +613,10 @@ public final class JsonPointerFormat {
 
     private RuntimeException refusal(CharSequence text, int from, int to, long judged) {
         if (judged == TOO_LONG) {
-            return readRefusal.length(text, from, to, this, Constraint.MAX_LENGTH, maxLength);
+            return readRefusal.length(text, from, to, this, Constraint.MAX_LENGTH);
         }
         if (judged == TOO_SHORT) {
-            return readRefusal.length(text, from, to, this, Constraint.MIN_LENGTH, minLength);
+            return readRefusal.length(text, from, to, this, Constraint.MIN_LENGTH);
         }
         return readRefusal.syntax(text, from, to, this, PointerScanner.reason(judged), PointerScanner.index(judged));
     }

@@ -225,7 +225,8 @@ class CallerFunctionsTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                    Constraint constraint, long bound) {
+                    Constraint constraint) {
+                long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
                 told.add(text + " " + from + " " + to + " " + constraint + " " + bound);
                 return new IllegalStateException();
             }
@@ -266,7 +267,7 @@ class CallerFunctionsTest {
 
             @Override
             public RuntimeException length(CharSequence refused, int from, int to, JsonPointerFormat format,
-                    Constraint constraint, long bound) {
+                    Constraint constraint) {
                 throw new AssertionError(constraint);
             }
         };
@@ -334,7 +335,7 @@ class CallerFunctionsTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                    Constraint constraint, long bound) {
+                    Constraint constraint) {
                 return held;
             }
         };

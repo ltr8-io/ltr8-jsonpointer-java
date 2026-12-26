@@ -26,7 +26,6 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.List;
-import java.util.OptionalLong;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeSet;
@@ -59,9 +58,9 @@ class FormatSurfaceTest {
         assertEquals(Set.of("form(Form)", "minLength(long)", "maxLength(long)", "readRefusal(ReadRefusal)",
                 "writeRefusal(WriteRefusal)", "build()"), publicMembers(JsonPointerFormat.Builder.class));
         assertEquals(List.of(Form.TEXT, Form.FRAGMENT), List.of(Form.values()));
-        // A figure is a long, and an accessor of one answers what was given, or empty.
+        // A figure is a long, and its accessor answers the figure in force, the default included.
         for (String length : List.of("minLength", "maxLength")) {
-            assertEquals(OptionalLong.class, method(JsonPointerFormat.class, length).getReturnType());
+            assertEquals(long.class, method(JsonPointerFormat.class, length).getReturnType());
         }
     }
 
@@ -96,15 +95,16 @@ class FormatSurfaceTest {
     /** No method of either refusal has a default, so that one answers every kind itself; neither is a lambda. */
     @Test
     void theRefusalsAnswerAnExceptionForEachKindAndHaveNoDefault() {
-        // Each handed what was read or written, then the format that refused, then why, a figure as a long.
+        // Each handed what was read or written, then the format that refused, then why. A length's bound is the
+        // format's, which the constraint names, and is not handed beside it.
         assertEquals(Set.of("syntax(CharSequence,int,int,JsonPointerFormat,Reason,int)",
-                "length(CharSequence,int,int,JsonPointerFormat,Constraint,long)", "throwing()"),
+                "length(CharSequence,int,int,JsonPointerFormat,Constraint)", "throwing()"),
                 publicMembers(ReadRefusal.class));
         // Four, each handed what the write was asked to write: a String's syntax and length, a pointer's length and
         // the length of a caller's tokens.
         assertEquals(Set.of("syntax(CharSequence,JsonPointerFormat,Reason,int)",
-                "length(CharSequence,JsonPointerFormat,Constraint,long)",
-                "length(JsonPointer,JsonPointerFormat,Constraint,long)", "length(List,JsonPointerFormat,Constraint,long)",
+                "length(CharSequence,JsonPointerFormat,Constraint)", "length(JsonPointer,JsonPointerFormat,Constraint)",
+                "length(List,JsonPointerFormat,Constraint)",
                 "throwing()"), publicMembers(WriteRefusal.class));
         for (Class<?> refusal : List.of(ReadRefusal.class, WriteRefusal.class)) {
             assertFalse(refusal.isAnnotationPresent(FunctionalInterface.class));

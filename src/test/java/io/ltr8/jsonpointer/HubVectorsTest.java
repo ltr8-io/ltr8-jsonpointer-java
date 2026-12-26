@@ -108,7 +108,8 @@ class HubVectorsTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                Constraint constraint, long bound) {
+                Constraint constraint) {
+            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
             return new Told(new Refused(null, 0, constraint, bound), from, to);
         }
     };
@@ -123,7 +124,7 @@ class HubVectorsTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                Constraint constraint, long bound) {
+                Constraint constraint) {
             throw new AssertionError("the refusal was called");
         }
     };
@@ -242,9 +243,8 @@ class HubVectorsTest {
         if (format.isWritable(read)) {
             return;
         }
-        if (!fragment || format.minLength().isEmpty()
-                || written.codePointCount(0, written.length()) >= format.minLength().getAsLong()
-                || input.codePointCount(0, input.length()) < format.minLength().getAsLong()) {
+        if (!fragment || written.codePointCount(0, written.length()) >= format.minLength()
+                || input.codePointCount(0, input.length()) < format.minLength()) {
             differences.add("the pointer read of " + HubSuite.show(input) + " is not writable, and no fragment's"
                     + " minLength accounts for it");
         }
@@ -369,18 +369,15 @@ class HubVectorsTest {
         return same(format).readRefusal(NEVER).build();
     }
 
-    /** A builder of {@code format}'s options, read back from its accessors, which answer what it was given. */
+    /** A builder of {@code format}'s options, read back from its accessors, which answer what holds in it. */
     private static JsonPointerFormat.Builder same(JsonPointerFormat format) {
-        JsonPointerFormat.Builder builder = JsonPointerFormat.builder().form(format.form());
-        format.minLength().ifPresent(builder::minLength);
-        format.maxLength().ifPresent(builder::maxLength);
-        return builder;
+        return JsonPointerFormat.builder().form(format.form()).minLength(format.minLength())
+                .maxLength(format.maxLength());
     }
 
-    /** The bound in force that {@code constraint} names: the option given, or the form's default. */
+    /** The bound in force that {@code constraint} names. */
     private static long bound(JsonPointerFormat format, Constraint constraint) {
-        return constraint == Constraint.MIN_LENGTH ? format.minLength().orElse(0)
-                : format.maxLength().orElse(format.form() == Form.FRAGMENT ? 8_192 : 1_024);
+        return constraint == Constraint.MIN_LENGTH ? format.minLength() : format.maxLength();
     }
 
     /**
@@ -698,20 +695,21 @@ class HubVectorsTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint,
-                long bound) {
+        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint) {
+            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
             return new Handed(text, format, constraint, bound);
         }
 
         @Override
-        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint,
-                long bound) {
+        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint) {
+            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
             return new Handed(pointer, format, constraint, bound);
         }
 
         @Override
         public RuntimeException length(List<? extends CharSequence> tokens, JsonPointerFormat format,
-                Constraint constraint, long bound) {
+                Constraint constraint) {
+            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
             return new Handed(tokens, format, constraint, bound);
         }
     };

@@ -147,11 +147,11 @@ JsonPointerFormat fragments = JsonPointerFormat.builder().form(Form.FRAGMENT).ma
 ```
 
 A format's options are `form`, `maxLength` and `minLength`, whose figures are a `long`, and `form()`, `maxLength()`
-and `minLength()` read them back. `maxLength()` and `minLength()` answer an `OptionalLong` of what the builder was
-given, and empty where it was given nothing: the form's default is then held, 1,024 or 8,192, and no least length.
-`form()` answers `TEXT` where no form was given, the standard's reading. A `maxLength` of 0 takes the empty pointer
-alone. Options no text could meet, or past the greatest bound, are refused by `build()` with an
-`IllegalArgumentException`, and so is a figure past an `int`, which is never cut to one.
+and `minLength()` read back what holds in the format: `maxLength()` answers the bound in force, what was given or else
+the form's default, 1,024 or 8,192, and `minLength()` what was given or else 0, each a `long`. `form()` answers `TEXT`
+where no form was given, the standard's reading. A `maxLength` of 0 takes the empty pointer alone. Options no text
+could meet, or past the greatest bound, are refused by `build()` with an `IllegalArgumentException`, and so is a
+figure past an `int`, which is never cut to one.
 
 There is no way to say no bound. A pointer longer than 8,192 code points takes a parser of the caller's own, whose tokens
 `JsonPointer.of` makes a pointer of: **making a pointer from its tokens is not bounded, nor are its `text()` and
@@ -213,20 +213,21 @@ generic in what it reads.
   the exception to throw, and never a value; `ReadRefusal.throwing()` and `WriteRefusal.throwing()`, the default,
   answer `JsonPointerSyntaxException` and `JsonPointerConstraintException`. Every method is handed what was read or
   written, then the format that refused, whose options it may read back, then why: the reason and an `int` index, or
-  the constraint and its bound as a `long`. A read's are `syntax(text, from, to, format, reason, index)` and
-  `length(text, from, to, format, constraint, bound)`. A write's refusal is handed what the write was asked to write,
-  itself and with nothing made from it, so that a caller who binds a write once can word a message that names the
-  value: `syntax(text, format, reason, index)` and `length(text, format, constraint, bound)` of a `String`,
-  `length(pointer, format, constraint, bound)` of a pointer, into a `StringBuilder` or a `byte[]`, and
-  `length(tokens, format, constraint, bound)` of a caller's tokens. Four methods: a `String` may be refused for its
-  syntax or its length, and a pointer and tokens, which are always a pointer, for their length alone. No `length` is
-  handed the text's length, which is not counted past the bound. The library's own exceptions keep nothing of what
+  the constraint. A `length` is handed no bound, which is the format's: `format.maxLength()` for `MAX_LENGTH` and
+  `format.minLength()` for `MIN_LENGTH`. Nor is it handed the text's length, which is not counted past the bound. A
+  read's are `syntax(text, from, to, format, reason, index)` and `length(text, from, to, format, constraint)`. A
+  write's refusal is handed what the write was asked to write, itself and with nothing made from it, so that a caller
+  who binds a write once can word a message that names the value: `syntax(text, format, reason, index)` and
+  `length(text, format, constraint)` of a `String`, `length(pointer, format, constraint)` of a pointer, into a
+  `StringBuilder` or a `byte[]`, and `length(tokens, format, constraint)` of a caller's tokens. Four methods: a
+  `String` may be refused for its syntax or its length, and a pointer and tokens, which are always a pointer, for their
+  length alone. The library's own exceptions keep nothing of what
   they are handed. A refusal that answers null is a `NullPointerException`.
 - **A write** appends the text that the same format reads back as the same pointer, and refuses where that read would
   refuse it. A pointer is always a pointer, so it is refused only for its length: one whose text is longer than the
   format's `maxLength`, or shorter than its `minLength`, is refused, and nothing is appended or written.
   `isWritable(pointer)` is true exactly where the write would write it, with no text made, nothing allocated and
-  no refusal called; the refusal is where the constraint and the bound are handed. `write(StringBuilder, String)`
+  no refusal called; the refusal is where the constraint is handed, beside the format. `write(StringBuilder, String)`
   judges the text as `readString` does, and appends it as given, and `isValid` asks first. `write(StringBuilder,
   List)` writes a caller's tokens, decoded, as a `JsonPointerValue` is handed them, and refuses a token holding a lone
   surrogate with an `IllegalArgumentException`, as `JsonPointer.of` does; `isWritable(tokens)` asks first, and is false
@@ -266,7 +267,7 @@ code points, which that format refuses for `MIN_LENGTH`. The text form has one t
 | `pointer.writeText(builder)` | `JsonPointerFormat.STANDARD.write(builder, pointer)`, which holds the format's `maxLength` |
 | `pointer.writeText(bytes, offset)` | `JsonPointerFormat.STANDARD.write(bytes, offset, pointer)` |
 | `pointer.writeFragment(bytes, offset)` | `JsonPointerFormat.FRAGMENT.write(bytes, offset, pointer)` |
-| `parser.maxLength()` and `parser.minLength()`, an `int` | `format.maxLength()` and `format.minLength()`, an `OptionalLong` of what was given |
+| `parser.maxLength()` and `parser.minLength()`, an `int` | `format.maxLength()` and `format.minLength()`, a `long`, the bound in force |
 | `Builder.maxLength(int)` and `minLength(int)` | `Builder.maxLength(long)` and `minLength(long)` |
 | `JsonPointerConstraintException.bound()`, an `int` | `bound()`, a `long` |
 
@@ -293,8 +294,8 @@ one of two lambdas.
 The whole text is judged before `start` or `token` is first called, so a refused text is never folded, and the
 format's `ReadRefusal` answers the exception that is thrown instead, handed the reason and the index
 `JsonPointerSyntaxException` would carry, or for a text past [the bound on its length](#the-bound-on-a-texts-length)
-the constraint and its bound. `tryReadValue` answers a refusal empty itself, never calling the refusal. `isValid`
-calls neither function.
+the constraint, whose bound is the format's. `tryReadValue` answers a refusal empty itself, never calling the refusal.
+`isValid` calls neither function.
 
 Nothing answers null. A fold whose last value is null is a fault of the value function, and `readValue` and
 `tryReadValue` alike throw a `NullPointerException` that names it, so that an empty `tryReadValue` is always a refusal
@@ -343,7 +344,7 @@ JsonPointerFormat telling = JsonPointerFormat.builder().readRefusal(new ReadRefu
         return held;
     }
     public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-            Constraint constraint, long bound) {
+            Constraint constraint) {
         why.code = constraint;
         return held;
     }

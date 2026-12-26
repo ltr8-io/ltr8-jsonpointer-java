@@ -42,13 +42,11 @@ public interface ReadRefusal {
 
     /**
      * The exception for {@code [from, to)} of {@code text}, whose length {@code constraint} refuses. It is judged before
-     * anything else of the text, which may be no pointer.
-     *
-     * @param bound the format's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in code points;
-     *        the length itself is not counted past the bound, so it is not handed
+     * anything else of the text, which may be no pointer. The bound is the format's, {@code format.maxLength()} or
+     * {@code format.minLength()}, the one {@code constraint} names, and is not handed beside it; nor is the length,
+     * which is not counted past the bound.
      */
-    RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format, Constraint constraint,
-            long bound);
+    RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format, Constraint constraint);
 
     /**
      * The refusal a format reads with where it is given none: a {@link JsonPointerSyntaxException} or a

@@ -17,13 +17,12 @@ be a major version.
   `isWritable` of a pointer and of tokens to ask first, true exactly where the write would write.
 - `ReadRefusal` and `WriteRefusal`, whose methods answer the exception a refused read or write throws, and never a
   value. `throwing()` of each is the default. Every method is handed what was read or written, then the format that
-  refused, then the reason and index or the constraint and its bound. A write's refusal is handed what the write was
-  asked to write: the `String`, the `JsonPointer` or the caller's tokens, in four methods. The library's exceptions
-  keep none of it.
-- Every figure is a `long`: the builder's `maxLength(long)` and `minLength(long)`, the bound a refusal is handed, and
-  `JsonPointerConstraintException.bound()`, which was an `int`. `build()` refuses a figure past an `int`. A format's
-  `maxLength()` and `minLength()` answer an `OptionalLong` of what the builder was given, empty where it was given
-  nothing, where the parser's answered an `int` with the default filled in.
+  refused, then the reason and index or the constraint, whose bound the format answers and is not handed beside it. A
+  write's refusal is handed what the write was asked to write: the `String`, the `JsonPointer` or the caller's tokens,
+  in four methods. The library's exceptions keep none of it.
+- Every figure is a `long`: the builder's `maxLength(long)` and `minLength(long)`, a format's `maxLength()` and
+  `minLength()`, which answer the bound in force, the default included, and `JsonPointerConstraintException.bound()`.
+  Each was an `int`. `build()` refuses a figure past an `int`.
 - A read answers no null. A fold whose last value is null throws a `NullPointerException` from `readValue` and from
   `tryReadValue`, which answered null and empty for it; a read of the empty text from a null start throws the same.
 - Removed: `JsonPointerParser` and its builder, `JsonPointerRefusal`, `JsonPointer.parser()` and `fragmentParser()`,
