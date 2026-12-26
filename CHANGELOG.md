@@ -14,10 +14,18 @@ be a major version.
   `readValue`, the value function given at the read, with a `tryRead` beside each and `isValid`, each of a
   `CharSequence`, a range of one and a range of a `byte[]`. Its writes are of a `JsonPointer`, a caller's tokens and a
   `String` into a `StringBuilder`, and of a `JsonPointer` into a `byte[]`, each held to the format's options, with
-  `violation` to ask first.
+  `isWritable` of a pointer and of tokens to ask first, true exactly where the write would write.
 - `ReadRefusal` and `WriteRefusal`, whose methods answer the exception a refused read or write throws, and never a
-  value. `throwing()` of each is the default. A write's refusal is handed what the write was asked to write: the
-  `String`, the `JsonPointer` or the caller's tokens, in four methods. The library's exceptions keep none of it.
+  value. `throwing()` of each is the default. Every method is handed what was read or written, then the format that
+  refused, then the reason and index or the constraint and its bound. A write's refusal is handed what the write was
+  asked to write: the `String`, the `JsonPointer` or the caller's tokens, in four methods. The library's exceptions
+  keep none of it.
+- Every figure is a `long`: the builder's `maxLength(long)` and `minLength(long)`, the bound a refusal is handed, and
+  `JsonPointerConstraintException.bound()`, which was an `int`. `build()` refuses a figure past an `int`. A format's
+  `maxLength()` and `minLength()` answer an `OptionalLong` of what the builder was given, empty where it was given
+  nothing, where the parser's answered an `int` with the default filled in.
+- A read answers no null. A fold whose last value is null throws a `NullPointerException` from `readValue` and from
+  `tryReadValue`, which answered null and empty for it; a read of the empty text from a null start throws the same.
 - Removed: `JsonPointerParser` and its builder, `JsonPointerRefusal`, `JsonPointer.parser()` and `fragmentParser()`,
   `JsonPointer`'s static `parse`, `tryParse`, `isValid` and their fragment forms, and its `writeText` and
   `writeFragment`. The README's table gives the call that replaces each.

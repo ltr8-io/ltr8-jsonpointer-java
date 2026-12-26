@@ -183,11 +183,24 @@ Each is easy to break silently; the test that holds it is named.
   `aReadGivenAStartBeginsFromIt`, `PublicSurfaceTest.theValueFunctionIsGivenAtTheReadAndTheRefusalsToTheBuilder`).
 - **`JsonPointerValue.pointer()` is recognised by identity** and the pointer built directly, its array sized once;
   folded through `child` it would copy the array at each token. The two agree, from every start, null included: a
-  read of the empty pointer answers its start, whatever the value function
+  read of the empty pointer answers its start, whatever the value function, and throws where that is null
   (`FormatTest.thePointerValueAgreesWithAFoldThroughItsOwnMethods`,
   `CallerFunctionsTest.thePointerValueReadsThePointerAfterItsStartsTokens`, `FormatParseAllocationTest`).
 - **A `tryRead` and `isValid` never call the refusal, nor make an exception**, and `isValid` calls no value function
   (`FormatTest.neitherATryReadNorTheCheckCallsTheRefusal`).
+- **No read answers null.** A fold whose last value is null throws a `NullPointerException` from `readValue` and
+  `tryReadValue` alike, so that an empty `tryRead` is a refusal alone
+  (`FormatTest.theValueFunctionIsGivenAtTheReadAndCalledOnlyForATextAdmitted`,
+  `CallerFunctionsTest.aFoldWhoseLastValueIsNullThrowsFromAReadAndATryRead`).
+- **Every refusal method is handed the format that refused**, after what was read or written and before why, and
+  every figure is a `long`; an accessor of an option answers what the builder was given
+  (`FormatTest.eachRefusalIsToldWhyAndWhereAndItsAnswerIsThrown`, `HubVectorsTest`'s `handed`,
+  `FormatTest.theBuilderHasTheFormsBoundsAndRefusesWhatNoFormatHas`).
+- **Every index is into the text as given**, not from a range's start
+  (`FormatTest.everyIndexIsIntoTheTextAsGivenAndNotFromTheRange`).
+- **`isWritable` is true exactly where the write writes**, and a pointer read is one written, but for a fragment read
+  under a `minLength` in more code points than its fewest encodings
+  (`FormatTest.aPointerReadIsWrittenSaveAFragmentWrittenShorterThanItsMinLength`, `HubVectorsTest`'s `writable`).
 - **A refusal answers the exception to throw, and the format throws it**; one that answers null is a
   `NullPointerException`, never a value (`FormatTest.eachRefusalIsToldWhyAndWhereAndItsAnswerIsThrown`,
   `FormatTest.aRefusalThatAnswersNullIsThrownAsANullPointerException`).

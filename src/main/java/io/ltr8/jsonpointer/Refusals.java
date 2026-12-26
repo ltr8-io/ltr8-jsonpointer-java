@@ -28,12 +28,14 @@ final class Refusals {
     static final ReadRefusal READ = new ReadRefusal() {
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, JsonPointerFormat format, Reason reason,
+                int index) {
             return new JsonPointerSyntaxException(reason, index);
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
+                Constraint constraint, long bound) {
             return new JsonPointerConstraintException(constraint, bound);
         }
     };
@@ -41,22 +43,24 @@ final class Refusals {
     static final WriteRefusal WRITE = new WriteRefusal() {
 
         @Override
-        public RuntimeException syntax(CharSequence text, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, JsonPointerFormat format, Reason reason, int index) {
             return new JsonPointerSyntaxException(reason, index);
         }
 
         @Override
-        public RuntimeException length(CharSequence text, Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long bound) {
             return new JsonPointerConstraintException(constraint, bound);
         }
 
         @Override
-        public RuntimeException length(JsonPointer pointer, Constraint constraint, int bound) {
+        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint,
+                long bound) {
             return new JsonPointerConstraintException(constraint, bound);
         }
 
         @Override
-        public RuntimeException length(List<? extends CharSequence> tokens, Constraint constraint, int bound) {
+        public RuntimeException length(List<? extends CharSequence> tokens, JsonPointerFormat format,
+                Constraint constraint, long bound) {
             return new JsonPointerConstraintException(constraint, bound);
         }
     };

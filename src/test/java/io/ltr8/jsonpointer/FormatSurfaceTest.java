@@ -24,7 +24,9 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Arrays;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeSet;
@@ -50,25 +52,60 @@ class FormatSurfaceTest {
                     read + "(byte[],int,int,Object,JsonPointerValue)"));
         }
         members.addAll(List.of("write(StringBuilder,JsonPointer)", "write(StringBuilder,List)",
-                "write(StringBuilder,String)", "write(byte[],int,JsonPointer)", "violation(JsonPointer)",
-                "violation(List)", "builder()", "form()", "minLength()", "maxLength()", "field STANDARD",
+                "write(StringBuilder,String)", "write(byte[],int,JsonPointer)", "isWritable(JsonPointer)",
+                "isWritable(List)", "builder()", "form()", "minLength()", "maxLength()", "field STANDARD",
                 "field FRAGMENT"));
         assertEquals(members, publicMembers(JsonPointerFormat.class));
-        assertEquals(Set.of("form(Form)", "minLength(int)", "maxLength(int)", "readRefusal(ReadRefusal)",
+        assertEquals(Set.of("form(Form)", "minLength(long)", "maxLength(long)", "readRefusal(ReadRefusal)",
                 "writeRefusal(WriteRefusal)", "build()"), publicMembers(JsonPointerFormat.Builder.class));
         assertEquals(List.of(Form.TEXT, Form.FRAGMENT), List.of(Form.values()));
+        // A figure is a long, and an accessor of one answers what was given, or empty.
+        for (String length : List.of("minLength", "maxLength")) {
+            assertEquals(OptionalLong.class, method(JsonPointerFormat.class, length).getReturnType());
+        }
+    }
+
+    private static Method method(Class<?> type, String name, Class<?>... parameters) {
+        try {
+            return type.getMethod(name, parameters);
+        } catch (NoSuchMethodException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /**
+     * One read and one write of each host type in the plain shapes a tie binds by signature, {@code (CharSequence)T},
+     * {@code (CharSequence,int,int)T} and {@code (StringBuilder,T)void}: exactly one of each, whatever its name.
+     */
+    @Test
+    void eachHostTypeHasOneReadOfEachPlainShapeAndOneWrite() {
+        for (Class<?> type : List.of(JsonPointer.class, String.class)) {
+            assertEquals(1, shapes(type, CharSequence.class), type::toString);
+            assertEquals(1, shapes(type, CharSequence.class, int.class, int.class), type::toString);
+            assertEquals(1, shapes(void.class, StringBuilder.class, type), type::toString);
+        }
+    }
+
+    private static long shapes(Class<?> result, Class<?>... parameters) {
+        return Arrays.stream(JsonPointerFormat.class.getMethods())
+                .filter(m -> !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == result
+                        && Arrays.equals(m.getParameterTypes(), parameters))
+                .count();
     }
 
     /** No method of either refusal has a default, so that one answers every kind itself; neither is a lambda. */
     @Test
     void theRefusalsAnswerAnExceptionForEachKindAndHaveNoDefault() {
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(CharSequence,int,int,Constraint,int)",
-                "throwing()"), publicMembers(ReadRefusal.class));
+        // Each handed what was read or written, then the format that refused, then why, a figure as a long.
+        assertEquals(Set.of("syntax(CharSequence,int,int,JsonPointerFormat,Reason,int)",
+                "length(CharSequence,int,int,JsonPointerFormat,Constraint,long)", "throwing()"),
+                publicMembers(ReadRefusal.class));
         // Four, each handed what the write was asked to write: a String's syntax and length, a pointer's length and
         // the length of a caller's tokens.
-        assertEquals(Set.of("syntax(CharSequence,Reason,int)", "length(CharSequence,Constraint,int)",
-                "length(JsonPointer,Constraint,int)", "length(List,Constraint,int)", "throwing()"),
-                publicMembers(WriteRefusal.class));
+        assertEquals(Set.of("syntax(CharSequence,JsonPointerFormat,Reason,int)",
+                "length(CharSequence,JsonPointerFormat,Constraint,long)",
+                "length(JsonPointer,JsonPointerFormat,Constraint,long)", "length(List,JsonPointerFormat,Constraint,long)",
+                "throwing()"), publicMembers(WriteRefusal.class));
         for (Class<?> refusal : List.of(ReadRefusal.class, WriteRefusal.class)) {
             assertFalse(refusal.isAnnotationPresent(FunctionalInterface.class));
             for (Method method : refusal.getDeclaredMethods()) {
@@ -98,8 +135,7 @@ class FormatSurfaceTest {
     @Test
     void noReadAnswersNullForNothing() {
         for (Method method : JsonPointerFormat.class.getDeclaredMethods()) {
-            if (Modifier.isPublic(method.getModifiers()) && (method.getName().startsWith("try")
-                    || method.getName().equals("violation"))) {
+            if (Modifier.isPublic(method.getModifiers()) && method.getName().startsWith("try")) {
                 assertEquals(java.util.Optional.class, method.getReturnType(), method::toString);
             }
         }

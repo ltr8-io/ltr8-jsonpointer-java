@@ -41,8 +41,8 @@ public interface JsonPointerValue<T> {
 
     /**
      * The value of the empty pointer, which the first token is given, for a read given no start value: called once
-     * for each such read, so that it may return a new value each time. What it returns, null included, is the
-     * value the first token is given, and the read's result where there is none.
+     * for each such read, so that it may return a new value each time. What it returns is the value the first token
+     * is given, and the read's result where there is none, which must then not be null.
      */
     T start();
 
@@ -53,7 +53,8 @@ public interface JsonPointerValue<T> {
      * own text and the range is where the token is in it; otherwise it is a {@code String} made for the token, the
      * range the whole of it. Over octets, a token written as it reads in ASCII is handed as a view of the caller's
      * array, each character the octet of its value. {@code token} must not be retained past the call. What it
-     * returns, null included, is the value the next token is given.
+     * returns is the value the next token is given: a null is passed on, and a read whose last value is null throws a
+     * {@link NullPointerException}, since a read answers no null.
      */
     T token(T value, CharSequence token, int from, int to);
 
@@ -83,9 +84,9 @@ public interface JsonPointerValue<T> {
      * The value function {@link JsonPointerFormat#readJsonPointer(CharSequence)} reads with: the pointer of its start
      * value's tokens and then the text's, so that a read given no start value reads the text's pointer. Its
      * {@code token} steps from a null value as from the empty pointer, and a read of the empty pointer answers its
-     * start value, null included, as with every value function. A format reading with it calls {@code start} as for
-     * any value function and never {@code token}: it builds the pointer directly, its array of tokens sized once, and
-     * answers what a fold through the two methods answers.
+     * start value, as with every value function, and so throws from a null start. A format reading with it calls
+     * {@code start} as for any value function and never {@code token}: it builds the pointer directly, its array of
+     * tokens sized once, and answers what a fold through the two methods answers.
      */
     static JsonPointerValue<JsonPointer> pointer() {
         return PointerValue.INSTANCE;

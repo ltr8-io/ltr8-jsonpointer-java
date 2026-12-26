@@ -66,14 +66,14 @@ class TsonTieTest {
     static final ReadRefusal DIAGNOSE_READ = new ReadRefusal() {
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, JsonPointerSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, JsonPointerFormat format,
+                JsonPointerSyntaxException.Reason reason, int index) {
             return new Diagnostic("not a JSON Pointer: " + reason + " at " + (index - from));
         }
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to,
-                JsonPointerConstraintException.Constraint constraint, int bound) {
+                JsonPointerFormat format, JsonPointerConstraintException.Constraint constraint, long bound) {
             return new Diagnostic("the pointer breaks " + constraint + " " + bound);
         }
     };
@@ -85,8 +85,8 @@ class TsonTieTest {
             case "fragment" -> JsonPointerFormat.Form.FRAGMENT;
             default -> throw new IllegalArgumentException("no such form: " + form);
         }));
-        facets.minLength().ifPresent(length -> builder.minLength(Math.toIntExact(length)));
-        facets.maxLength().ifPresent(length -> builder.maxLength(Math.toIntExact(length)));
+        facets.minLength().ifPresent(builder::minLength);
+        facets.maxLength().ifPresent(builder::maxLength);
         return builder.build();
     }
 
@@ -300,20 +300,20 @@ class TsonTieTest {
                 .writeRefusal(new WriteRefusal() {
 
                     @Override
-                    public RuntimeException syntax(CharSequence text, JsonPointerSyntaxException.Reason reason,
-                            int index) {
+                    public RuntimeException syntax(CharSequence text, JsonPointerFormat format,
+                            JsonPointerSyntaxException.Reason reason, int index) {
                         return new Diagnostic("cannot write: " + reason + " at " + index);
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, JsonPointerConstraintException.Constraint
-                            constraint, int bound) {
+                    public RuntimeException length(CharSequence text, JsonPointerFormat format,
+                            JsonPointerConstraintException.Constraint constraint, long bound) {
                         return new Diagnostic("cannot write " + text.length() + " characters: " + constraint);
                     }
 
                     @Override
-                    public RuntimeException length(JsonPointer pointer, JsonPointerConstraintException.Constraint
-                            constraint, int bound) {
+                    public RuntimeException length(JsonPointer pointer, JsonPointerFormat format,
+                            JsonPointerConstraintException.Constraint constraint, long bound) {
                         return new Diagnostic("cannot write the pointer of " + pointer.tokens() + ": its text is "
                                 + (constraint == JsonPointerConstraintException.Constraint.MAX_LENGTH
                                 ? "longer than " : "shorter than ") + bound + " code points");
@@ -321,7 +321,7 @@ class TsonTieTest {
 
                     @Override
                     public RuntimeException length(List<? extends CharSequence> tokens,
-                            JsonPointerConstraintException.Constraint constraint, int bound) {
+                            JsonPointerFormat format, JsonPointerConstraintException.Constraint constraint, long bound) {
                         return new Diagnostic("cannot write the tokens " + tokens + ": " + constraint + " " + bound);
                     }
                 }).build();

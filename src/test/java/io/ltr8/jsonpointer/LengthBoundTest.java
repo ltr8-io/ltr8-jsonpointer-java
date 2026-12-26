@@ -214,20 +214,22 @@ class LengthBoundTest {
         ReadRefusal telling = new ReadRefusal() {
 
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, JsonPointerFormat format,
+                    Reason reason, int index) {
                 told.add(reason);
                 return new IllegalStateException();
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
+                    Constraint constraint, long bound) {
                 told.addAll(List.of(constraint, bound));
                 return new IllegalStateException();
             }
         };
         assertThrows(IllegalStateException.class, () -> JsonPointerFormat.builder().maxLength(7).readRefusal(telling)
                 .build().readValue("/abcdefgh", JsonPointerValue.of(() -> "", (value, token, from, to) -> value)));
-        assertEquals(List.of(Constraint.MAX_LENGTH, 7), told);
+        assertEquals(List.of(Constraint.MAX_LENGTH, 7L), told);
     }
 
     private static JsonPointerConstraintException refused(Supplier<JsonPointer> read) {
@@ -297,9 +299,9 @@ class LengthBoundTest {
         StringBuilder out = new StringBuilder();
         JsonPointerConstraintException refused = assertThrows(JsonPointerConstraintException.class,
                 () -> widest.write(out, pointer));
-        assertEquals(List.of(Constraint.MAX_LENGTH, 8_192), List.of(refused.constraint(), refused.bound()));
+        assertEquals(List.of(Constraint.MAX_LENGTH, 8_192L), List.of(refused.constraint(), refused.bound()));
         assertEquals(0, out.length());
-        assertEquals(Optional.of(Constraint.MAX_LENGTH), widest.violation(pointer));
+        assertFalse(widest.isWritable(pointer));
         assertTrue(JsonPointer.isArrayIndex("1".repeat(70_000)));
     }
 

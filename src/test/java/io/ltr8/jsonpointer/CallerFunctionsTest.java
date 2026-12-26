@@ -17,7 +17,6 @@ package io.ltr8.jsonpointer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -86,12 +85,13 @@ class CallerFunctionsTest {
     }
 
     @Test
-    void aFoldReturningNullIsNullToReadAndEmptyToTryRead() {
+    void aFoldWhoseLastValueIsNullThrowsFromAReadAndATryRead() {
         JsonPointerValue<Object> nothing = JsonPointerValue.of(() -> "start", (value, token, from, to) -> null);
-        assertNull(TEXT.readValue("/a", nothing));
-        assertEquals(Optional.empty(), TEXT.tryReadValue("/a", nothing));
+        assertThrows(NullPointerException.class, () -> TEXT.readValue("/a", nothing));
+        assertThrows(NullPointerException.class, () -> TEXT.tryReadValue("/a", nothing),
+                "empty is a refusal alone, and a null is none");
         assertEquals(Optional.of("start"), TEXT.tryReadValue("", nothing));
-        assertEquals(Optional.empty(), TEXT.tryReadValue("", JsonPointerValue.of(() -> null,
+        assertThrows(NullPointerException.class, () -> TEXT.tryReadValue("", JsonPointerValue.of(() -> null,
                 (value, token, from, to) -> value)));
     }
 
@@ -179,8 +179,8 @@ class CallerFunctionsTest {
         assertSame(mine, TEXT.readValue("/d".getBytes(StandardCharsets.US_ASCII), 0, 2, mine, noStart));
         assertEquals(List.of("a", "b", "c", "d"), tokens(mine));
         assertSame(mine, TEXT.readValue("", mine, noStart));
-        assertNull(TEXT.readValue("", null, noStart));
-        assertEquals(Optional.empty(), TEXT.tryReadValue("", null, noStart));
+        assertThrows(NullPointerException.class, () -> TEXT.readValue("", null, noStart));
+        assertThrows(NullPointerException.class, () -> TEXT.tryReadValue("", null, noStart));
     }
 
     /** The default value function makes the pointer, after a start's tokens where it is given one. */
@@ -190,7 +190,8 @@ class CallerFunctionsTest {
         JsonPointer base = JsonPointer.of("a", "b");
         assertEquals(JsonPointer.of("a", "b", "c/d", ""), TEXT.readValue("/c~1d/", base, pointer));
         assertSame(base, TEXT.readValue("", base, pointer));
-        assertNull(TEXT.readValue("", null, pointer));
+        assertThrows(NullPointerException.class, () -> TEXT.readValue("", null, pointer),
+                "the empty text answers its start, and a read answers no null");
         assertEquals(JsonPointer.of("c"), TEXT.readValue("/c", null, pointer));
         assertEquals(JsonPointer.of("a", "b", "c"), TEXT.readValue("x/c", 1, 3, base, pointer));
         assertEquals(JsonPointer.of("a", "b", "é"),
@@ -216,13 +217,15 @@ class CallerFunctionsTest {
         ReadRefusal telling = new ReadRefusal() {
 
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, JsonPointerFormat format,
+                    Reason reason, int index) {
                 told.add(text + " " + from + " " + to + " " + reason + " " + index);
                 return new IllegalStateException();
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
+                    Constraint constraint, long bound) {
                 told.add(text + " " + from + " " + to + " " + constraint + " " + bound);
                 return new IllegalStateException();
             }
@@ -249,7 +252,8 @@ class CallerFunctionsTest {
         ReadRefusal read = new ReadRefusal() {
 
             @Override
-            public RuntimeException syntax(CharSequence refused, int from, int to, Reason reason, int index) {
+            public RuntimeException syntax(CharSequence refused, int from, int to, JsonPointerFormat format,
+                    Reason reason, int index) {
                 StringBuilder each = new StringBuilder();
                 for (int i = 0; i < refused.length(); i++) {
                     each.append(refused.charAt(i));
@@ -261,7 +265,8 @@ class CallerFunctionsTest {
             }
 
             @Override
-            public RuntimeException length(CharSequence refused, int from, int to, Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence refused, int from, int to, JsonPointerFormat format,
+                    Constraint constraint, long bound) {
                 throw new AssertionError(constraint);
             }
         };
@@ -281,26 +286,30 @@ class CallerFunctionsTest {
         JsonPointerConstraintException longer = assertThrows(JsonPointerConstraintException.class,
                 () -> JsonPointerFormat.builder().maxLength(1).writeRefusal(WriteRefusal.throwing()).build()
                         .write(new StringBuilder(), JsonPointer.of("a")));
-        assertEquals(List.of(Constraint.MAX_LENGTH, 1), List.of(longer.constraint(), longer.bound()));
+        assertEquals(List.of(Constraint.MAX_LENGTH, 1L), List.of(longer.constraint(), longer.bound()));
     }
 
     /** The document is the start value each read is given, so one format and one fold serve every document. */
     @Test
     void aPointerIsEvaluatedAsItIsRead() {
         Map<String, Object> document = Map.of("foo", List.of("bar", "baz"), "a/b", 1);
-        JsonPointerValue<Object> step = JsonPointerValue.of(() -> null, (node, token, from, to) -> {
+        // A node not found is the caller's own value, as TSON's missing node is: a read answers no null.
+        Object missing = new Object();
+        JsonPointerValue<Object> step = JsonPointerValue.of(() -> missing, (node, token, from, to) -> {
             if (node instanceof Map<?, ?> map) {
-                return map.get(token.subSequence(from, to).toString());
+                Object found = map.get(token.subSequence(from, to).toString());
+                return found != null ? found : missing;
             }
             if (node instanceof List<?> list) {
                 long index = JsonPointer.arrayIndex(token, from, to);
-                return index >= 0 && index < list.size() ? list.get((int) index) : null;
+                return index >= 0 && index < list.size() ? list.get((int) index) : missing;
             }
-            return null;
+            return missing;
         });
         assertEquals("baz", TEXT.readValue("/foo/1", document, step));
         assertEquals(1, TEXT.readValue("/a~1b", document, step));
-        assertEquals(null, TEXT.readValue("/foo/01", document, step));
+        assertSame(missing, TEXT.readValue("/foo/01", document, step));
+        assertSame(missing, TEXT.readValue("/nothing/0", document, step));
         assertEquals(Optional.empty(), TEXT.tryReadValue("/foo/~", document, step));
         assertSame(document, TEXT.readValue("", document, step));
         assertEquals("bar", TEXT.readValue("/0", List.of("bar"), step));
@@ -318,12 +327,14 @@ class CallerFunctionsTest {
         ReadRefusal answering = new ReadRefusal() {
 
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, JsonPointerFormat format,
+                    Reason reason, int index) {
                 return held;
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
+                    Constraint constraint, long bound) {
                 return held;
             }
         };

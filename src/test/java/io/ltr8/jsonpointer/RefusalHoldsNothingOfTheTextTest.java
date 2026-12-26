@@ -157,7 +157,7 @@ class RefusalHoldsNothingOfTheTextTest {
     @Test
     void anExceptionKeepsNoFieldOfTheText() {
         assertEquals(Set.of("Reason reason", "int index"), fields(JsonPointerSyntaxException.class));
-        assertEquals(Set.of("Constraint constraint", "int bound"), fields(JsonPointerConstraintException.class));
+        assertEquals(Set.of("Constraint constraint", "long bound"), fields(JsonPointerConstraintException.class));
         assertEquals(Set.of(), fields(JsonPointerParserException.class));
     }
 

@@ -73,7 +73,7 @@ class HubVectorsTest {
      * A refusal as the exception or a caller's function carries it: a reason and its index, or a constraint and its
      * figure.
      */
-    private record Refused(Reason reason, int index, Constraint constraint, int bound) {
+    private record Refused(Reason reason, int index, Constraint constraint, long bound) {
 
         static Refused of(JsonPointerParserException e) {
             return switch (e) {
@@ -101,12 +101,14 @@ class HubVectorsTest {
     private static final ReadRefusal TELLING = new ReadRefusal() {
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, JsonPointerFormat format, Reason reason,
+                int index) {
             return new Told(new Refused(reason, index, null, 0), from, to);
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
+                Constraint constraint, long bound) {
             return new Told(new Refused(null, 0, constraint, bound), from, to);
         }
     };
@@ -114,12 +116,14 @@ class HubVectorsTest {
     private static final ReadRefusal NEVER = new ReadRefusal() {
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, JsonPointerFormat format, Reason reason,
+                int index) {
             throw new AssertionError("the refusal was called");
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
+                Constraint constraint, long bound) {
             throw new AssertionError("the refusal was called");
         }
     };
@@ -213,6 +217,7 @@ class HubVectorsTest {
             JsonPointer of = JsonPointer.of(tokens);
             if (c.input() != null) {
                 JsonPointer read = format.readJsonPointer(c.input());
+                writable(fragment, format, read, c.input(), c.written(), differences);
                 written(fragment, again, read, c.written(), differences);
                 held(format, read, c.written(), differences);
                 derived(fragment, read, c.written(), differences);
@@ -225,6 +230,24 @@ class HubVectorsTest {
             derived(fragment, of, c.written(), differences);
         }
         differences.forEach(difference -> every.add(whose + difference));
+    }
+
+    /**
+     * The write rule: the pointer read of {@code input} is one the format writes, save where a fragment's fewest
+     * encodings, {@code written}, are fewer code points than the {@code minLength} given, though {@code input} is not.
+     * The suite holds two such, {@code choice-length-limit.fragment.as-written.6} and {@code .7}.
+     */
+    private static void writable(boolean fragment, JsonPointerFormat format, JsonPointer read, String input,
+            String written, List<String> differences) {
+        if (format.isWritable(read)) {
+            return;
+        }
+        if (!fragment || format.minLength().isEmpty()
+                || written.codePointCount(0, written.length()) >= format.minLength().getAsLong()
+                || input.codePointCount(0, input.length()) < format.minLength().getAsLong()) {
+            differences.add("the pointer read of " + HubSuite.show(input) + " is not writable, and no fragment's"
+                    + " minLength accounts for it");
+        }
     }
 
     /** The text as given: read as itself, and written as itself, or refused by the write as the read refuses it. */
@@ -343,9 +366,21 @@ class HubVectorsTest {
 
     /** The format of the same form and options, whose read refusal fails the test where it is called. */
     private static JsonPointerFormat refused(JsonPointerFormat format) {
-        JsonPointerFormat.Builder builder = JsonPointerFormat.builder().form(format.form())
-                .minLength(format.minLength()).maxLength(format.maxLength()).readRefusal(NEVER);
-        return builder.build();
+        return same(format).readRefusal(NEVER).build();
+    }
+
+    /** A builder of {@code format}'s options, read back from its accessors, which answer what it was given. */
+    private static JsonPointerFormat.Builder same(JsonPointerFormat format) {
+        JsonPointerFormat.Builder builder = JsonPointerFormat.builder().form(format.form());
+        format.minLength().ifPresent(builder::minLength);
+        format.maxLength().ifPresent(builder::maxLength);
+        return builder;
+    }
+
+    /** The bound in force that {@code constraint} names: the option given, or the form's default. */
+    private static long bound(JsonPointerFormat format, Constraint constraint) {
+        return constraint == Constraint.MIN_LENGTH ? format.minLength().orElse(0)
+                : format.maxLength().orElse(format.form() == Form.FRAGMENT ? 8_192 : 1_024);
     }
 
     /**
@@ -495,8 +530,7 @@ class HubVectorsTest {
                 Map.entry("write(StringBuilder, List)", () -> {
                     format.write(sink, tokens);
                     return sink;
-                }),
-                Map.entry("violation(List)", () -> format.violation(tokens)));
+                }));
         for (Map.Entry<String, Supplier<Object>> maker : makers) {
             try {
                 Object made = maker.getValue().get();
@@ -508,6 +542,9 @@ class HubVectorsTest {
             }
         }
         same("what a refused write(StringBuilder, List) appended", "", sink.toString(), differences);
+        if (format.isWritable(tokens)) {
+            differences.add("isWritable(List) answered true of tokens its write refuses");
+        }
     }
 
     /**
@@ -587,8 +624,8 @@ class HubVectorsTest {
         sink.setLength(2);
         format.write(sink, pointer.tokens());
         same(what + ": write(StringBuilder, List)", "ab" + expected, sink.toString(), differences);
-        if (format.violation(pointer).isPresent() || format.violation(pointer.tokens()).isPresent()) {
-            differences.add(what + ": violation answered " + format.violation(pointer) + " of a pointer written");
+        if (!format.isWritable(pointer) || !format.isWritable(pointer.tokens())) {
+            differences.add(what + ": isWritable answered false of a pointer written");
         }
         byte[] into = new byte[octets.length + 3];
         int end = format.write(into, 2, pointer);
@@ -607,15 +644,15 @@ class HubVectorsTest {
      * it, and otherwise refused for what that read refuses it for, appending nothing.
      */
     private static void held(JsonPointerFormat format, JsonPointer pointer, String expected, List<String> differences) {
-        String what = format.form() + " of " + show(pointer.tokens()) + " under " + format.minLength() + ".."
-                + format.maxLength();
+        String what = format.form() + " of " + show(pointer.tokens()) + " under " + bound(format, Constraint.MIN_LENGTH)
+                + ".." + bound(format, Constraint.MAX_LENGTH);
         StringBuilder sink = new StringBuilder("ab");
-        Optional<Constraint> violation = format.violation(pointer);
+        boolean writable = format.isWritable(pointer);
         if (format.isValid(expected)) {
             format.write(sink, pointer);
             same(what + ": write(StringBuilder, JsonPointer)", "ab" + expected, sink.toString(), differences);
-            if (violation.isPresent()) {
-                differences.add(what + ": violation answered " + violation.get() + " of a pointer written");
+            if (!writable) {
+                differences.add(what + ": isWritable answered false of a pointer written");
             }
             return;
         }
@@ -623,10 +660,9 @@ class HubVectorsTest {
                 .constraint();
         JsonPointerParserException refused = assertRefused(() -> format.write(sink, pointer));
         if (!(refused instanceof JsonPointerConstraintException length) || length.constraint() != read
-                || length.bound() != (read == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength())
-                || !violation.equals(Optional.of(read))) {
-            differences.add(what + ": the write refused " + refused.getMessage() + " and violation answered "
-                    + violation + ", where the read of the text refuses " + read);
+                || length.bound() != bound(format, read) || writable) {
+            differences.add(what + ": the write refused " + refused.getMessage() + " and isWritable answered "
+                    + writable + ", where the read of the text refuses " + read);
         }
         same(what + ": what a refused write appended", "ab", sink.toString(), differences);
         byte[] into = new byte[expected.length() * 4 + 4];
@@ -641,12 +677,14 @@ class HubVectorsTest {
     private static final class Handed extends RuntimeException {
 
         final Object value;
+        final JsonPointerFormat format;
         final Constraint constraint;
-        final int bound;
+        final long bound;
 
-        Handed(Object value, Constraint constraint, int bound) {
+        Handed(Object value, JsonPointerFormat format, Constraint constraint, long bound) {
             super(null, null, false, false);
             this.value = value;
+            this.format = format;
             this.constraint = constraint;
             this.bound = bound;
         }
@@ -655,23 +693,26 @@ class HubVectorsTest {
     private static final WriteRefusal HANDED = new WriteRefusal() {
 
         @Override
-        public RuntimeException syntax(CharSequence text, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, JsonPointerFormat format, Reason reason, int index) {
             return new IllegalStateException("a write refused for its length was refused for its syntax");
         }
 
         @Override
-        public RuntimeException length(CharSequence text, Constraint constraint, int bound) {
-            return new Handed(text, constraint, bound);
+        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint,
+                long bound) {
+            return new Handed(text, format, constraint, bound);
         }
 
         @Override
-        public RuntimeException length(JsonPointer pointer, Constraint constraint, int bound) {
-            return new Handed(pointer, constraint, bound);
+        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint,
+                long bound) {
+            return new Handed(pointer, format, constraint, bound);
         }
 
         @Override
-        public RuntimeException length(List<? extends CharSequence> tokens, Constraint constraint, int bound) {
-            return new Handed(tokens, constraint, bound);
+        public RuntimeException length(List<? extends CharSequence> tokens, JsonPointerFormat format,
+                Constraint constraint, long bound) {
+            return new Handed(tokens, format, constraint, bound);
         }
     };
 
@@ -682,9 +723,8 @@ class HubVectorsTest {
      */
     private static void handed(JsonPointerFormat options, JsonPointer pointer, String expected, Constraint read,
             String what, List<String> differences) {
-        JsonPointerFormat format = JsonPointerFormat.builder().form(options.form()).minLength(options.minLength())
-                .maxLength(options.maxLength()).writeRefusal(HANDED).build();
-        int bound = read == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
+        JsonPointerFormat format = same(options).writeRefusal(HANDED).build();
+        long bound = bound(format, read);
         List<String> tokens = pointer.tokens();
         Map<String, Runnable> writes = new LinkedHashMap<>();
         writes.put("write(StringBuilder, JsonPointer)", () -> format.write(new StringBuilder(), pointer));
@@ -699,7 +739,8 @@ class HubVectorsTest {
                 write.getValue().run();
                 differences.add(what + ": " + write.getKey() + " was not refused");
             } catch (Handed handed) {
-                if (handed.value != given.get(write.getKey()) || handed.constraint != read || handed.bound != bound) {
+                if (handed.value != given.get(write.getKey()) || handed.format != format || handed.constraint != read
+                        || handed.bound != bound) {
                     differences.add(what + ": " + write.getKey() + "'s refusal was handed " + handed.constraint + " "
                             + handed.bound + " and not what it was asked to write");
                 }

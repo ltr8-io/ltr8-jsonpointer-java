@@ -21,8 +21,9 @@ import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
 /**
  * What a read of a {@link JsonPointerFormat} throws in place of a value for a text it refuses: the format is built
  * with one, and throws what it answers, so that the caller owns the refusal's type and its wording. Each method is
- * given the sequence and the range the read was given and why it refused, and answers the exception to throw, which
- * must not be null. It is called only where a read refuses, and never by a {@code tryRead} or {@code isValid}.
+ * given the sequence and the range the read was given, the format that refused, whose options it may read back, and
+ * why it refused, and answers the exception to throw, which must not be null. It is called only where a read refuses,
+ * and never by a {@code tryRead} or {@code isValid}.
  *
  * <p>Over octets it is handed them as a {@link CharSequence} whose every character is the octet of its value, made for
  * the call. The sequence must not be retained past the call. No method has a default, so that a refusal answers each
@@ -37,15 +38,17 @@ public interface ReadRefusal {
      * @param reason what was wrong, as {@link JsonPointerSyntaxException#reason()} says it
      * @param index where, as {@link JsonPointerSyntaxException#index()} says it: into {@code text}, not into the range
      */
-    RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index);
+    RuntimeException syntax(CharSequence text, int from, int to, JsonPointerFormat format, Reason reason, int index);
 
     /**
      * The exception for {@code [from, to)} of {@code text}, whose length {@code constraint} refuses. It is judged before
      * anything else of the text, which may be no pointer.
      *
-     * @param bound the format's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in code points
+     * @param bound the format's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in code points;
+     *        the length itself is not counted past the bound, so it is not handed
      */
-    RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound);
+    RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format, Constraint constraint,
+            long bound);
 
     /**
      * The refusal a format reads with where it is given none: a {@link JsonPointerSyntaxException} or a

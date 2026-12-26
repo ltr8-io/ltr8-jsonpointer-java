@@ -44,9 +44,9 @@ public final class JsonPointerConstraintException extends JsonPointerParserExcep
     }
 
     private final Constraint constraint;
-    private final int bound;
+    private final long bound;
 
-    JsonPointerConstraintException(Constraint constraint, int bound) {
+    JsonPointerConstraintException(Constraint constraint, long bound) {
         super(switch (constraint) {
             case MIN_LENGTH -> "the text is shorter than minLength, ";
             case MAX_LENGTH -> "the text is longer than maxLength, ";
@@ -64,7 +64,7 @@ public final class JsonPointerConstraintException extends JsonPointerParserExcep
      * The format's {@code minLength} or {@code maxLength}, the one {@link #constraint()} names, in code points: the
      * option's figure, and nothing of the text.
      */
-    public int bound() {
+    public long bound() {
         return bound;
     }
 }
