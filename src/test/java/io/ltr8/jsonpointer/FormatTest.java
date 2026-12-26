@@ -79,8 +79,7 @@ class FormatTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                Constraint constraint) {
-            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
+                Constraint constraint, long bound) {
             return new Answered(text.toString(), from, to, constraint, bound).by(format);
         }
     };
@@ -93,21 +92,18 @@ class FormatTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint) {
-            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
+        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long bound) {
             return new Answered(text, constraint, bound).by(format);
         }
 
         @Override
-        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint) {
-            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
+        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint, long bound) {
             return new Answered(pointer, constraint, bound).by(format);
         }
 
         @Override
         public RuntimeException length(List<? extends CharSequence> tokens, JsonPointerFormat format,
-                Constraint constraint) {
-            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
+                Constraint constraint, long bound) {
             return new Answered(tokens, constraint, bound).by(format);
         }
     };
@@ -228,10 +224,11 @@ class FormatTest {
 
     /**
      * The write rule: a pointer a format reads is one it writes, read back the same, and {@code isWritable} answers
-     * true of it. It holds of every text in the text form, which has one spelling of a pointer. In the fragment form
-     * it breaks exactly where a {@code minLength} is given and the fragment is written in fewer code points than it was
-     * read in, its fewest encodings being shorter than the encodings read: {@code /%61} is read under a
-     * {@code minLength} of 4, and its pointer is written {@code /a}, which the read would refuse.
+     * true of it, for every option but a bound on the text's length. It holds of every text in the text form, which
+     * has one spelling of a pointer. In the fragment form it parts exactly where the fragment is written in fewer code
+     * points than the {@code minLength} it was read under, its fewest encodings being shorter than the encodings read:
+     * {@code /%61} is read under a {@code minLength} of 4, and its pointer is written {@code /a}, which the read would
+     * refuse.
      */
     @Test
     void aPointerReadIsWrittenSaveAFragmentWrittenShorterThanItsMinLength() {
@@ -380,7 +377,7 @@ class FormatTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                    Constraint constraint) {
+                    Constraint constraint, long bound) {
                 throw new AssertionError("length is called");
             }
         };
@@ -593,7 +590,7 @@ class FormatTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                    Constraint constraint) {
+                    Constraint constraint, long bound) {
                 return null;
             }
         };

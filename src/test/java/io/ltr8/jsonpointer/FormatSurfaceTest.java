@@ -95,16 +95,16 @@ class FormatSurfaceTest {
     /** No method of either refusal has a default, so that one answers every kind itself; neither is a lambda. */
     @Test
     void theRefusalsAnswerAnExceptionForEachKindAndHaveNoDefault() {
-        // Each handed what was read or written, then the format that refused, then why. A length's bound is the
-        // format's, which the constraint names, and is not handed beside it.
+        // Each handed what was read or written, then the format that refused, then why; a length its bound as a long,
+        // though the format answers it too, as every refusal of a length carries its figure.
         assertEquals(Set.of("syntax(CharSequence,int,int,JsonPointerFormat,Reason,int)",
-                "length(CharSequence,int,int,JsonPointerFormat,Constraint)", "throwing()"),
+                "length(CharSequence,int,int,JsonPointerFormat,Constraint,long)", "throwing()"),
                 publicMembers(ReadRefusal.class));
         // Four, each handed what the write was asked to write: a String's syntax and length, a pointer's length and
         // the length of a caller's tokens.
         assertEquals(Set.of("syntax(CharSequence,JsonPointerFormat,Reason,int)",
-                "length(CharSequence,JsonPointerFormat,Constraint)", "length(JsonPointer,JsonPointerFormat,Constraint)",
-                "length(List,JsonPointerFormat,Constraint)",
+                "length(CharSequence,JsonPointerFormat,Constraint,long)",
+                "length(JsonPointer,JsonPointerFormat,Constraint,long)", "length(List,JsonPointerFormat,Constraint,long)",
                 "throwing()"), publicMembers(WriteRefusal.class));
         for (Class<?> refusal : List.of(ReadRefusal.class, WriteRefusal.class)) {
             assertFalse(refusal.isAnnotationPresent(FunctionalInterface.class));

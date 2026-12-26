@@ -222,8 +222,7 @@ class LengthBoundTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                    Constraint constraint) {
-                long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
+                    Constraint constraint, long bound) {
                 told.addAll(List.of(constraint, bound));
                 return new IllegalStateException();
             }

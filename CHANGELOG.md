@@ -17,9 +17,9 @@ be a major version.
   `isWritable` of a pointer and of tokens to ask first, true exactly where the write would write.
 - `ReadRefusal` and `WriteRefusal`, whose methods answer the exception a refused read or write throws, and never a
   value. `throwing()` of each is the default. Every method is handed what was read or written, then the format that
-  refused, then the reason and index or the constraint, whose bound the format answers and is not handed beside it. A
-  write's refusal is handed what the write was asked to write: the `String`, the `JsonPointer` or the caller's tokens,
-  in four methods. The library's exceptions keep none of it.
+  refused, then the reason and index or the constraint and its bound, a `long`. A write's refusal is handed what the
+  write was asked to write: the `String`, the `JsonPointer` or the caller's tokens, in four methods. The library's
+  exceptions keep none of it.
 - Every figure is a `long`: the builder's `maxLength(long)` and `minLength(long)`, a format's `maxLength()` and
   `minLength()`, which answer the bound in force, the default included, and `JsonPointerConstraintException.bound()`.
   Each was an `int`. `build()` refuses a figure past an `int`.

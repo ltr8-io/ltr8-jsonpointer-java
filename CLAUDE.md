@@ -194,7 +194,7 @@ Each is easy to break silently; the test that holds it is named.
   `CallerFunctionsTest.aFoldWhoseLastValueIsNullThrowsFromAReadAndATryRead`).
 - **Every refusal method is handed the format that refused**, after what was read or written and before why, and
   every figure is a `long`; an accessor of an option answers what holds in the format, the default included, and a
-  `length` is handed no bound, which the format answers
+  `length` is handed its bound, though the format answers it too
   (`FormatTest.eachRefusalIsToldWhyAndWhereAndItsAnswerIsThrown`, `HubVectorsTest`'s `handed`,
   `FormatTest.theBuilderHasTheFormsBoundsAndRefusesWhatNoFormatHas`).
 - **Every index is into the text as given**, not from a range's start

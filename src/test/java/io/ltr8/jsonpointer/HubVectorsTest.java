@@ -108,8 +108,7 @@ class HubVectorsTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                Constraint constraint) {
-            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
+                Constraint constraint, long bound) {
             return new Told(new Refused(null, 0, constraint, bound), from, to);
         }
     };
@@ -124,7 +123,7 @@ class HubVectorsTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                Constraint constraint) {
+                Constraint constraint, long bound) {
             throw new AssertionError("the refusal was called");
         }
     };
@@ -695,21 +694,18 @@ class HubVectorsTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint) {
-            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
+        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long bound) {
             return new Handed(text, format, constraint, bound);
         }
 
         @Override
-        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint) {
-            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
+        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint, long bound) {
             return new Handed(pointer, format, constraint, bound);
         }
 
         @Override
         public RuntimeException length(List<? extends CharSequence> tokens, JsonPointerFormat format,
-                Constraint constraint) {
-            long bound = constraint == Constraint.MAX_LENGTH ? format.maxLength() : format.minLength();
+                Constraint constraint, long bound) {
             return new Handed(tokens, format, constraint, bound);
         }
     };

@@ -41,22 +41,23 @@ public interface WriteRefusal {
 
     /**
      * The exception for {@code text}, a {@code String} to be written as it is, whose length in code points
-     * {@code constraint} refuses: the bound is the format's {@code maxLength()} or {@code minLength()}, the one
-     * {@code constraint} names.
+     * {@code constraint} refuses: {@code bound} is the bound in force that it names, the format's {@code maxLength()}
+     * or {@code minLength()}.
      */
-    RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint);
+    RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long bound);
 
     /**
      * The exception for {@code pointer}, to be written into a {@code StringBuilder} or a {@code byte[]}, whose text's
      * length in code points in the format's form {@code constraint} refuses. The text is not made to be handed.
      */
-    RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint);
+    RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint, long bound);
 
     /**
      * The exception for the pointer of {@code tokens}, the list a write by tokens was given, whose text's length in
      * code points in the format's form {@code constraint} refuses.
      */
-    RuntimeException length(List<? extends CharSequence> tokens, JsonPointerFormat format, Constraint constraint);
+    RuntimeException length(List<? extends CharSequence> tokens, JsonPointerFormat format, Constraint constraint,
+            long bound);
 
     /**
      * The refusal a format writes with where it is given none: a {@link JsonPointerSyntaxException} or a

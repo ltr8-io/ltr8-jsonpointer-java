@@ -86,7 +86,7 @@ class FormatParseAllocationTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                Constraint constraint) {
+                Constraint constraint, long bound) {
             return ANSWER;
         }
     };
@@ -100,18 +100,18 @@ class FormatParseAllocationTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint) {
+        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long bound) {
             return ANSWER;
         }
 
         @Override
-        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint) {
+        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint, long bound) {
             return ANSWER;
         }
 
         @Override
         public RuntimeException length(List<? extends CharSequence> tokens, JsonPointerFormat format,
-                Constraint constraint) {
+                Constraint constraint, long bound) {
             return ANSWER;
         }
     };
