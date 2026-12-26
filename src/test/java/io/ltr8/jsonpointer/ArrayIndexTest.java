@@ -15,6 +15,7 @@
  */
 package io.ltr8.jsonpointer;
 
+import static io.ltr8.jsonpointer.JsonPointerFormat.FRAGMENT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -73,6 +74,6 @@ class ArrayIndexTest {
 
     @Test
     void anIndexPercentEncodedInAFragmentIsReadOnceDecoded() {
-        assertEquals(1, JsonPointer.arrayIndex(JsonPointer.parseFragment("/%31").token(0)));
+        assertEquals(1, JsonPointer.arrayIndex(FRAGMENT.readJsonPointer("/%31").token(0)));
     }
 }

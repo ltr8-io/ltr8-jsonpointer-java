@@ -2,8 +2,8 @@
 
 ltr8-jsonpointer reads and writes JSON Pointers, [RFC 6901](https://www.rfc-editor.org/rfc/rfc6901): a sequence of
 reference tokens, written as text in which each token follows a `/`. The value is `JsonPointer`, immutable and equal
-by its tokens; `JsonPointer` also holds the functions over it: its text read to its tokens and written back, in both
-of the RFC's textual forms, and §4's rule for a token that indexes an array. A pointer here is text and tokens: the
+by its tokens, with §4's rule for a token that indexes an array. `JsonPointerFormat` reads a pointer from its text and
+writes it back, in either of the RFC's textual forms, under one set of options. A pointer here is text and tokens: the
 library holds no document and evaluates nothing.
 
 It is the Java port of the ltr8-jsonpointer project, one library in several languages, whose hub is
@@ -44,7 +44,7 @@ implementation("io.ltr8:ltr8-jsonpointer:1.0.0")
 Not here:
 
 - **§4's evaluation** against a document, and **§7's error handling**, which the RFC leaves to each application. A
-  caller evaluating a pointer takes its tokens, or reads them one at a time as they are parsed (below), and judges a
+  caller evaluating a pointer takes its tokens, or reads them one at a time as they are read (below), and judges a
   token against an array with `arrayIndex` and `isAfterLast`.
 - **§5's JSON string representation**: a pointer in a JSON string is that string's own escaping, which the JSON
   parser reads. Parse the string's value, not its JSON spelling.
@@ -65,9 +65,9 @@ what a URI parser hands back as the fragment, `java.net.URI.getRawFragment()` am
 other character the production does not admit, so `#/foo` is refused at index 0; a caller holding the whole URI
 reads the range after its `#`. The fragment is a URI's, not an IRI's: a character beyond ASCII is refused, and must
 be percent-encoded. Percent-encoding is read in either case, any octet may be percent-encoded, and the decoded
-octets are the pointer's text: `%2F` is a `/` and separates tokens, and `%7E30` is the escape `~0`. A fragment is
+octets are the pointer's text: `%2F` is a `/` and separates tokens, and `%7E%30` is the escape `~0`. A fragment is
 written with the fewest percent-encodings, in upper case, as RFC 3986 §2.1 recommends, so it may differ from the
-spelling read; `JsonPointer.parseFragment("/%61").fragment()` is `/a`.
+spelling read; `JsonPointerFormat.FRAGMENT.readJsonPointer("/%61").fragment()` is `/a`.
 
 A text is held to [a length](#the-bound-on-a-texts-length) before anything else is judged of it. It is then
 judged in layers, and the refusal is the first in text order of the lowest layer that refuses: the
@@ -99,12 +99,12 @@ JavaScript's included; past it, and for a token that is not an index, the value 
 
 ## The bound on a text's length
 
-Every read holds its text to a maximum length:
+Every read holds its text to a maximum length, and so does every write:
 
 | What is read | Default `maxLength` | At most | What is counted |
 |---|---|---|---|
-| a pointer's text, by `JsonPointer.parse`, `tryParse`, `isValid` and a parser from `JsonPointer.parser()` | 1,024 | 8,192 | code points of the text |
-| a fragment, by `parseFragment`, `tryParseFragment`, `isValidFragment` and a parser from `JsonPointer.fragmentParser()` | 8,192 | 65,536 | code points of the text |
+| a pointer's text, by `JsonPointerFormat.STANDARD` and a format of `Form.TEXT` | 1,024 | 8,192 | code points of the text |
+| a fragment, by `JsonPointerFormat.FRAGMENT` and a format of `Form.FRAGMENT` | 8,192 | 65,536 | code points of the text |
 
 The bounds are this library's: RFC 6901 bounds no pointer, and RFC 3986 no fragment. The length is of the text as it is
 written, or of the range where one is read: `~0` is two code points, and in a fragment `%C3%A9` is six. A character
@@ -121,14 +121,14 @@ message states the bound, as `the text is longer than maxLength, 1024 code point
 A minor version may add a constraint; a caller that matches every constraint keeps a default arm, and a new kind of
 refusal breaks a switch over the kinds with no `default`.
 
-**To tell a text too long from one that is no pointer** where `tryParse` is empty or `isValid` false, `parse` the text
-and catch `JsonPointerParserException`, sealed over the two, or build the parser with a `JsonPointerRefusal`
-([below](#the-callers-functions)): it is called at `length` for the one and at `syntax` for the other, and nothing is
-thrown. A switch over the two needs no `default`:
+**To tell a text too long from one that is no pointer** where `tryReadJsonPointer` is empty or `isValid` false, read
+the text and catch `JsonPointerParserException`, sealed over the two, or build the format with a `ReadRefusal`
+([below](#the-callers-functions)): it is called at `length` for the one and at `syntax` for the other. A switch over
+the two needs no `default`:
 
 ```java
 try {
-    JsonPointer.parse(text);
+    JsonPointerFormat.STANDARD.readJsonPointer(text);
 } catch (JsonPointerParserException e) {
     switch (e) {
         case JsonPointerSyntaxException syntax -> System.err.println(syntax.reason() + " at " + syntax.index());
@@ -137,34 +137,36 @@ try {
 }
 ```
 
-**To raise it**, a caller makes a parser, up to the greatest bound of the table:
+**To raise it**, a caller makes a format, up to the greatest bound of the table:
 
 ```java
-JsonPointerParser<JsonPointer> longer = JsonPointer.parser().maxLength(4_096).build();
-JsonPointer deep = longer.parse("/definitions".repeat(100));            // 1,200 code points, which JsonPointer.parse refuses
-JsonPointerParser<JsonPointer> fragments = JsonPointer.fragmentParser().maxLength(20_000).build();
+JsonPointerFormat longer = JsonPointerFormat.builder().maxLength(4_096).build();
+JsonPointer deep = longer.readJsonPointer("/definitions".repeat(100));  // 1,200 code points, which STANDARD refuses
+JsonPointerFormat fragments = JsonPointerFormat.builder().form(Form.FRAGMENT).maxLength(20_000).build();
 ```
 
-A `JsonPointerParser` is immutable, and has each read of its form: `parse`, `tryParse` and `isValid`. Its
-options are `maxLength` and `minLength`, which is 0 unless it is set. A `maxLength` of 0 takes the empty pointer alone.
-Options no text could meet, or past the greatest bound, are refused by `build()` with an `IllegalArgumentException`.
+A format's options are `form`, `maxLength` and `minLength`, which is 0 unless it is set, and `form()`, `maxLength()`
+and `minLength()` read them back. A `maxLength` of 0 takes the empty pointer alone. Options no text could meet, or past
+the greatest bound, are refused by `build()` with an `IllegalArgumentException`.
 
 There is no way to say no bound. A pointer longer than 8,192 code points takes a parser of the caller's own, whose tokens
-`JsonPointer.of` makes a pointer of: **making a pointer from its tokens and writing one are not bounded**, so a text
-written may be longer than a read takes. Nor are the functions over a token, `arrayIndex` among them.
+`JsonPointer.of` makes a pointer of: **making a pointer from its tokens is not bounded, nor are its `text()` and
+`fragment()`**, nor the functions over a token, `arrayIndex` among them. A format's write is bounded as its read is
+([below](#the-format)).
 
 ## Use
 
 ```java
-JsonPointer pointer = JsonPointer.parse("/a~1b/m~0n/0");                // JsonPointerSyntaxException if not
+JsonPointerFormat text = JsonPointerFormat.STANDARD;
+JsonPointer pointer = text.readJsonPointer("/a~1b/m~0n/0");             // JsonPointerSyntaxException if not
 pointer.tokens();                                                        // [a/b, m~n, 0]
 pointer.size(); pointer.token(2);                                        // 3, "0"
-JsonPointer.parseFragment("/c%25d");                                     // the token c%d; no '#'
-JsonPointer.parseFragment(uri, uri.indexOf('#') + 1, uri.length());      // a range of the whole URI
-Optional<JsonPointer> maybe = JsonPointer.tryParse(text);
-boolean isOne = JsonPointer.isValid(buffer, from, to);                   // a range of a larger CharSequence
-JsonPointer fromOctets = JsonPointer.parse(utf8, from, to);               // a range of a byte[], read in place
-JsonPointerParser<JsonPointer> wide = JsonPointer.parser().maxLength(8_192).build();  // another length
+JsonPointerFormat.FRAGMENT.readJsonPointer("/c%25d");                    // the token c%d; no '#'
+JsonPointerFormat.FRAGMENT.readJsonPointer(uri, uri.indexOf('#') + 1, uri.length());   // a range of the whole URI
+Optional<JsonPointer> maybe = text.tryReadJsonPointer(input);
+boolean isOne = text.isValid(buffer, from, to);                          // a range of a larger CharSequence
+JsonPointer fromOctets = text.readJsonPointer(utf8, from, to);           // a range of a byte[], read in place
+String asGiven = JsonPointerFormat.FRAGMENT.readString("/%61");          // "/%61": judged, and kept as given
 
 JsonPointer.of("a/b", "", "~").text();                                   // "/a~1b//~0"
 JsonPointer.of("a b", "é").fragment();                              // "/a%20b/%C3%A9"
@@ -173,60 +175,108 @@ pointer.parent(); pointer.child("next");                                 // with
 JsonPointer.arrayIndex("12");                                            // 12; -1 for "01", "-", "x"
 JsonPointer.isAfterLast("-");                                            // true
 
-int end = pointer.writeText(out, at);                                    // its UTF-8 at `at`
-end = pointer.writeFragment(out, end);                                   // its ASCII at `end`
-pointer.writeText(builder);                                              // appended, no String made
+int end = text.write(out, at, pointer);                                  // its UTF-8 at `at`
+end = JsonPointerFormat.FRAGMENT.write(out, end, pointer);               // its ASCII at `end`
+text.write(builder, pointer);                                            // appended, no String made
+text.write(builder, List.of("x", "y"));                                  // a caller's tokens: "/x/y"
 ```
 
 `JsonPointer.of` refuses a token holding a lone surrogate with an `IllegalArgumentException`, so every pointer is a
 sequence of code points and its text is well-formed UTF-8. `parent()` of the empty pointer throws
-`IllegalStateException`. Each writer into a `byte[]` returns the index after what it wrote, and refuses an array too
+`IllegalStateException`. Each write into a `byte[]` returns the index after what it wrote, and refuses an array too
 short from the offset with an `IndexOutOfBoundsException` before writing anything; `textOctets()` and
 `fragmentOctets()` say how many it writes, and throw `ArithmeticException` where that is more than an `int` holds, as
-`fragment()` does. A pointer parsed from a whole `String` holds it as its text, and any other makes its text once,
+`fragment()` does. A pointer read from a whole `String` holds it as its text, and any other makes its text once,
 when first asked.
+
+## The format
+
+`JsonPointerFormat` reads a pointer and writes it back, under one set of options: one object for both ways, made by
+`JsonPointerFormat.builder()…build()`, immutable, safe to share between threads where its refusals are, and not
+generic in what it reads.
+
+- **The form** is an option, `form(Form.TEXT)`, the default, or `form(Form.FRAGMENT)`: one value written two ways.
+  `JsonPointerFormat.STANDARD` is the text form of no option set, and `JsonPointerFormat.FRAGMENT` the fragment form.
+  The other options are `minLength` and `maxLength`, whose default and greatest figures are the form's,
+  [above](#the-bound-on-a-texts-length).
+- **The reads** are each of a `CharSequence`, a range `[from, to)` of one, and a range of a `byte[]`:
+  `readJsonPointer`; `readString`, the text as it was given, judged by every option, as a `String`; and
+  `readValue(text, value)` and `readValue(text, start, value)`, a `JsonPointerValue` given at the read
+  ([below](#the-callers-functions)). `tryRead…` beside each answers empty in place of refusing, and `isValid` a
+  boolean; neither calls the refusal or makes an exception. A `readString` of octets decodes them as UTF-8 in the
+  text form, and as ASCII in the fragment form, which admits nothing else.
+- **The refusals** are on the builder: `readRefusal(ReadRefusal)` and `writeRefusal(WriteRefusal)`. Each method answers
+  the exception to throw, and never a value; `ReadRefusal.throwing()` and `WriteRefusal.throwing()`, the default,
+  answer `JsonPointerSyntaxException` and `JsonPointerConstraintException`. A read's `syntax` and `length` are handed
+  the text, its range, and the reason and index or the constraint and bound; a write's `syntax` is handed the
+  `String` it refused, and its `length` the constraint and bound. A refusal that answers null is a
+  `NullPointerException`.
+- **A write** appends the text that the same format reads back as the same pointer, and refuses where that read would
+  refuse it. A pointer is always a pointer, so it is refused only for its length: one whose text is longer than the
+  format's `maxLength`, or shorter than its `minLength`, is refused, and nothing is appended or written.
+  `violation(pointer)` says which, with no text made. `write(StringBuilder, String)` judges the text as `readString`
+  does, and appends it as given. `write(StringBuilder, List)` writes a caller's tokens, decoded, as a
+  `JsonPointerValue` is handed them, and refuses a token holding a lone surrogate with an `IllegalArgumentException`,
+  as `JsonPointer.of` does; `violation(List)` asks first.
+
+What a write chooses: the text form writes a pointer's one text, `~` as `~0` and `/` as `~1`; the fragment form
+writes the spelling with the fewest percent-encodings, in upper case, `~0` and `~1` as in the text, and every octet the
+production does not admit encoded. The same pointer is the same tokens: a fragment read as `/%61` is written `/a`,
+which reads back to the same pointer, and `readString` is the way to keep the spelling given.
+
+### What each removed method is now
+
+| Removed | The call that replaces it |
+|---|---|
+| `JsonPointer.parse(text)`, and of a range and of octets | `JsonPointerFormat.STANDARD.readJsonPointer(text)`, and the same |
+| `JsonPointer.tryParse(text)`, and the same | `JsonPointerFormat.STANDARD.tryReadJsonPointer(text)` |
+| `JsonPointer.isValid(text)`, and the same | `JsonPointerFormat.STANDARD.isValid(text)` |
+| `JsonPointer.parseFragment(text)`, `tryParseFragment`, `isValidFragment`, and the same | `JsonPointerFormat.FRAGMENT.readJsonPointer(text)`, `tryReadJsonPointer`, `isValid` |
+| `JsonPointer.parser()` | `JsonPointerFormat.builder()` |
+| `JsonPointer.fragmentParser()` | `JsonPointerFormat.builder().form(Form.FRAGMENT)` |
+| `JsonPointerParser<JsonPointer>`, `JsonPointerParser.Builder` | `JsonPointerFormat`, `JsonPointerFormat.Builder` |
+| `JsonPointerParser.parse(text)`, `tryParse`, `isValid` | `format.readJsonPointer(text)`, `tryReadJsonPointer`, `isValid` |
+| `Builder.reading(value, refusal)` and `parser.parse(text)` | `builder.readRefusal(refusal)`, and `format.readValue(text, value)` |
+| `parser.parse(text, start)`, and of a range and of octets | `format.readValue(text, start, value)`, and the same |
+| `parser.tryParse(text)` of a value function | `format.tryReadValue(text, value)` |
+| `JsonPointerRefusal<T>`, `JsonPointerRefusal.of(syntax, length)` | `ReadRefusal`, whose methods answer the exception to throw; a value in place of a refusal is `tryReadValue`'s empty |
+| `JsonPointerRefusal.throwing()` | `ReadRefusal.throwing()`, the default |
+| `pointer.writeText(builder)` | `JsonPointerFormat.STANDARD.write(builder, pointer)`, which holds the format's `maxLength` |
+| `pointer.writeText(bytes, offset)` | `JsonPointerFormat.STANDARD.write(bytes, offset, pointer)` |
+| `pointer.writeFragment(bytes, offset)` | `JsonPointerFormat.FRAGMENT.write(bytes, offset, pointer)` |
+
+A write of a pointer longer than a format takes needs a format of a larger `maxLength`, up to the greatest; past it,
+`text()` and `fragment()` make either form of any length.
 
 ## The caller's functions
 
-The library scans and judges; the caller can decide what is built, once, on the parser's builder.
-`reading(value, refusal)` takes a `JsonPointerValue<T>` and a `JsonPointerRefusal<T>`, and `build()` gives a
-`JsonPointerParser<T>`. A builder not given `reading` builds a `JsonPointerParser<JsonPointer>`, with
-`JsonPointerValue.pointer()` and `JsonPointerRefusal.throwing()`: the reads `JsonPointer.parse` makes. `reading`
-returns a builder of its own, with the options set so far, and leaves the one it is called on as it was.
+The library scans and judges; the caller decides what is built, at each read. `readValue(text, value)` takes a
+`JsonPointerValue<T>` and answers its `T`, and the format is the same for every value it is given, so one format serves
+a pointer, a path of the caller's own and a node of a document alike. The refusals are the format's, on its builder.
 
 A `JsonPointerValue` is a fold: given the value of the tokens so far and the next token's characters over a range, its
-`token` returns the value after that token, and the parse returns the last value. The first token is given the start
-value, the value of the empty pointer. `parse(text, start)` and its ranged and octet forms begin from the `start` they
-are given, as the document a pointer is evaluated in. `parse(text)` and `tryParse(text)` begin from the value
-function's own `start()`, called once a parse, so that a fold that changes its value makes a new one for each parse
-and the parser holds none. `JsonPointerValue.of(start, token)` makes one of two lambdas.
+`token` returns the value after that token, and the read returns the last value. The first token is given the start
+value, the value of the empty pointer. `readValue(text, start, value)` and its ranged and octet forms begin from the
+`start` they are given, as the document a pointer is evaluated in. `readValue(text, value)` and
+`tryReadValue(text, value)` begin from the value function's own `start()`, called once a read, so that a fold that
+changes its value makes a new one for each read and the format holds none. `JsonPointerValue.of(start, token)` makes
+one of two lambdas.
 
 The whole text is judged before `start` or `token` is first called, so a refused text is never folded, and the
-refusal answers it instead, with the reason and the index `JsonPointerSyntaxException` would carry. A refusal returns
-the result or throws; what it returns is not judged again. `tryParse` folds with the parser's value function and
-answers a refusal empty itself, never calling the parser's refusal; a fold that returns null is empty there too, and
-null from `parse`. `isValid` calls neither function.
-
-A text past [the bound on its length](#the-bound-on-a-texts-length) goes to the refusal's `length`, with the constraint and
-its bound. Both methods are the caller's to answer, and neither throws unless the caller's does: every parser has a
-bound, so a refusal that answered only `syntax` would be thrown at for a long text.
-`JsonPointerRefusal.of(syntax, length)` makes one of two lambdas:
-
-```java
-JsonPointerRefusal<Object> none = JsonPointerRefusal.of(
-        (text, from, to, reason, index) -> null,
-        (text, from, to, constraint, bound) -> null);
-```
+format's `ReadRefusal` answers the exception that is thrown instead, handed the reason and the index
+`JsonPointerSyntaxException` would carry, or for a text past [the bound on its length](#the-bound-on-a-texts-length)
+the constraint and its bound. `tryReadValue` answers a refusal empty itself, never calling the refusal; a fold that
+returns null is empty there too, and null from `readValue`. `isValid` calls neither function.
 
 A token is handed decoded. Where it is written as it reads, with no escape and in the fragment no percent-encoding,
 it is handed in place: the caller's own sequence, and the range where the token is in it, so nothing is copied. Any
 other token is handed as a `String` made for it. Over octets, a token written as it reads in ASCII is handed as one
-view of the caller's array, made once a parse, whose every character is the octet of its value; the refusal is handed
-the octets as the same kind of view, made only for a refusal. So one value function and one refusal serve a parser's
-every input, text and octets alike.
+view of the caller's array, made once a read, whose every character is the octet of its value; the refusal is handed
+the octets as the same kind of view, made only for a refusal. So one value function and one refusal serve every
+input, text and octets alike.
 
 Use it to evaluate a pointer as it is read, without building one. The document is the start value, given to each
-parse, so one parser serves every document:
+read, so one format and one fold serve every document:
 
 ```java
 JsonPointerValue<Object> step = JsonPointerValue.of(() -> null, (node, token, from, to) -> switch (node) {
@@ -237,91 +287,45 @@ JsonPointerValue<Object> step = JsonPointerValue.of(() -> null, (node, token, fr
     }
     case null, default -> null;
 });
-// Built once: immutable, and safe to share where its functions are.
-JsonPointerParser<Object> pointers = JsonPointer.parser().reading(step, none).build();
-Object found = pointers.parse("/foo/1", document);
-Object again = pointers.parse(buffer, from, to, document);
-JsonPointerParser<Object> fragments = JsonPointer.fragmentParser().reading(step, none).build();
+Object found = JsonPointerFormat.STANDARD.readValue("/foo/1", document, step);
+Object again = JsonPointerFormat.STANDARD.readValue(buffer, from, to, document, step);
+Optional<Object> maybe = JsonPointerFormat.FRAGMENT.tryReadValue(fragment, document, step);
 ```
 
-What a parser returns is the caller's type, so a parser can also validate and say why. A `JsonPointerParser<Boolean>`
-answers `Boolean.TRUE` where `isValid` answers true and `Boolean.FALSE` where it answers false, its refusal first
-keeping the reason and the index where the caller holds them, which `isValid` does not give. Its start is
-`Boolean.TRUE`, which the fold keeps, so the empty pointer is valid too. Its functions return instances held, so a
-parse allocates nothing, valid or refused ([below](#what-a-parse-allocates)). Every refusal writes the holder, so the
-parser is one thread's.
+A refusal of the caller's can keep why a text was refused, which `isValid` does not give, and answer an exception
+held, so that nothing is made for it ([below](#what-a-read-allocates)). Every refusal writes the holder, so the format
+is one thread's:
 
 ```java
 final class Why { Enum<?> code; int index = -1; }   // a JsonPointerSyntaxException.Reason, or a Constraint
 Why why = new Why();
-JsonPointerParser<Boolean> valid = JsonPointer.parser()
-        .reading(JsonPointerValue.of(() -> Boolean.TRUE, (ok, token, from, to) -> ok), JsonPointerRefusal.of(
-                (text, from, to, reason, index) -> {
-                    why.code = reason;
-                    why.index = index;
-                    return Boolean.FALSE;
-                },
-                (text, from, to, constraint, bound) -> {
-                    why.code = constraint;
-                    return Boolean.FALSE;
-                }))
-        .build();
-if (!valid.parse(buffer, from, to)) {
-    report(why.code, why.index);                                         // as ESCAPE at 4 for "</a/~2>", 1, 6
-}
+RuntimeException held = new IllegalArgumentException("refused", null) { };
+JsonPointerFormat telling = JsonPointerFormat.builder().readRefusal(new ReadRefusal() {
+    public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        why.code = reason;
+        why.index = index;
+        return held;
+    }
+    public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+        why.code = constraint;
+        return held;
+    }
+}).build();
 ```
 
-`JsonPointerValue.pointer()` is the value function of the default: a parser reading with it builds the pointer
-directly, and from a start value of its own the pointer of the start's tokens and then the text's. A null start is
-the empty pointer to its first token, and, as with every value function, the answer for the empty text. Given with a
-refusal of the caller's, it reads a `JsonPointer` without throwing.
+`JsonPointerValue.pointer()` is the value function `readJsonPointer` reads with: a format reading with it builds the
+pointer directly, and from a start value of its own the pointer of the start's tokens and then the text's. A null
+start is the empty pointer to its first token, and, as with every value function, the answer for the empty text.
 
-## The format
+## What a read allocates
 
-`JsonPointerFormat` reads a pointer and writes it back, under one set of options: one object for both ways, made by
-`JsonPointerFormat.builder()…build()`, immutable, and not generic in what it reads. It stands beside the parsers,
-which are unchanged, for a caller to try.
-
-```java
-JsonPointerFormat format = JsonPointerFormat.builder().maxLength(4_096).build();
-JsonPointer pointer = format.readJsonPointer("/a~1b/0");                // JsonPointerSyntaxException if not
-String asGiven = JsonPointerFormat.FRAGMENT.readString("/%61");         // "/%61": judged, and kept as given
-Object found = format.readValue("/foo/1", document, step);              // a fold, given at the read
-StringBuilder out = new StringBuilder();
-format.write(out, pointer);                                             // "/a~1b/0"
-JsonPointerFormat.FRAGMENT.write(out, JsonPointer.of("a b"));           // "/a%20b"
-format.write(out, List.of("x", "y"));                                   // a caller's tokens: "/x/y"
-int end = format.write(bytes, at, pointer);                             // its UTF-8 at `at`
-```
-
-- **The form** is an option, `form(Form.TEXT)`, the default, or `form(Form.FRAGMENT)`: one value written two ways.
-  `JsonPointerFormat.STANDARD` is the text form of no option set, and `JsonPointerFormat.FRAGMENT` the fragment form.
-  The other options are `minLength` and `maxLength`, whose default and greatest figures are the form's, as
-  [above](#the-bound-on-a-texts-length). `form()`, `minLength()` and `maxLength()` read them back.
-- **The reads** are each of a `CharSequence`, a range of one, and a range of a `byte[]`: `readJsonPointer`;
-  `readString`, the text as it was given, judged by every option; and `readValue(text, value)` and
-  `readValue(text, start, value)`, a `JsonPointerValue` given at the read, called once the whole text is judged and
-  never for a text refused. `tryRead…` beside each answers empty in place of refusing, and `isValid` a boolean; neither
-  calls the refusal or makes an exception.
-- **The refusals** are on the builder: `readRefusal(ReadRefusal)` and `writeRefusal(WriteRefusal)`. Each method answers
-  the exception to throw, and never a value; by default the library's own, `JsonPointerSyntaxException` and
-  `JsonPointerConstraintException`.
-- **A write** appends the text that the same format reads back as the same pointer, and refuses where that read would
-  refuse it: for a pointer, only for its length, so a pointer whose text is longer than the format's `maxLength`, or
-  shorter than its `minLength`, is refused, and nothing is appended. `violation(pointer)` says which, with no text
-  made. The text form writes a pointer's one text; the fragment form the spelling with the fewest percent-encodings, in
-  upper case. `write(StringBuilder, String)` judges the text as `readString` does and appends it as given.
-  `write(StringBuilder, List)` writes a caller's tokens, decoded, as a `JsonPointerValue` is handed them, and refuses a
-  token holding a lone surrogate with an `IllegalArgumentException`, as `JsonPointer.of` does.
-
-## What a parse allocates
-
-Bytes allocated per call, for `/foo/0`, refused as `/foo/~2`. **Beyond the value** is what a successful call
+Bytes allocated per call, for `/foo/0`, refused as `/foo/~2`, by `JsonPointerFormat.STANDARD` and
+`JsonPointerFormat.FRAGMENT`. **Beyond the value** is what a successful call
 allocates and drops: its bytes less those of the `JsonPointer` (24), its array of tokens (24) and the two tokens'
-`String`s (48 each), 144 in all, built directly. A `tryParse`'s `Optional` (16 bytes) is counted beyond the value.
+`String`s (48 each), 144 in all, built directly. A `tryRead`'s `Optional` (16 bytes) is counted beyond the value.
 For a form that returns a `boolean`, the figure is everything it allocates. A thrown refusal is the exception, its
 message and its stack trace, most of it the stack trace, which grows with the caller's stack: these were measured
-with the parse called from a frame 103 deep.
+with the read called from a frame 103 deep.
 
 A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 2,896.
 
@@ -330,17 +334,17 @@ The text is read by index and never copied short of a token or a refusal, so a w
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `JsonPointer.parse`, a `String`, a range, a `StringBuilder` | `JsonPointer` (144) | 0 | 2,880 | |
-| `JsonPointer.tryParse` | `Optional<JsonPointer>` | 16: the `Optional` | | 0 |
-| `JsonPointer.isValid` | `boolean` | 0 | | 0 |
-| `JsonPointer.parse(byte[], from, to)` | `JsonPointer` (144) | 0 | 2,896 | |
-| `tryParse(byte[], from, to)` | `Optional<JsonPointer>` | 16 | | 0 |
+| `readJsonPointer`, a `String`, a range, a `StringBuilder` | `JsonPointer` (144) | 0 | 2,880 | |
+| `tryReadJsonPointer` | `Optional<JsonPointer>` | 16: the `Optional` | | 0 |
+| `isValid` | `boolean` | 0 | | 0 |
+| `readJsonPointer(byte[], from, to)` | `JsonPointer` (144) | 0 | 2,896 | |
+| `tryReadJsonPointer(byte[], from, to)` | `Optional<JsonPointer>` | 16 | | 0 |
 | `isValid(byte[], from, to)` | `boolean` | 0 | | 0 |
-| `JsonPointer.parseFragment`, a `String`, a range of octets | `JsonPointer` (144) | 0 | 2,896, for `/foo/%2` | |
-| `JsonPointer.tryParseFragment` | `Optional<JsonPointer>` | 16 | | 0 |
-| `JsonPointer.isValidFragment`, a `String`, octets | `boolean` | 0 | | 0 |
+| `FRAGMENT.readJsonPointer`, a `String`, a range of octets | `JsonPointer` (144) | 0 | 2,896, for `/foo/%2` | |
+| `FRAGMENT.tryReadJsonPointer` | `Optional<JsonPointer>` | 16 | | 0 |
+| `FRAGMENT.isValid`, a `String`, octets | `boolean` | 0 | | 0 |
 
-A token that is not written as it reads is decoded through a buffer the parse drops: `/a~1b/0` allocates 48 bytes
+A token that is not written as it reads is decoded through a buffer the read drops: `/a~1b/0` allocates 48 bytes
 beyond its value, the `StringBuilder` its escape is read through, and the fragment `/c%25d/0` 24, the octets its
 percent-encoding is read into. The empty pointer allocates nothing: it is `JsonPointer.EMPTY`.
 
@@ -348,52 +352,52 @@ A text beyond ASCII is judged with nothing allocated, a surrogate pair and octet
 refused for a lone surrogate. Octets that are no UTF-8 are judged by ltr8-unicode-units, which answers the index of
 the ill-formed sequence boxed: a refusal that does not throw allocates 16 bytes where that index is past 127.
 
-A parser built with the caller's functions, `reading(value, refusal)`, in each form, each `parse` measured whole,
-ranged and over a `StringBuilder`, from the value function's start and from one given. The fold returns the value it
-is given, its start and the refusal a value each holds, and none captures anything. The parser holds them, so a call
-captures nothing either.
+A read with the caller's functions, in each form, each measured whole, ranged and over a `StringBuilder`, from the
+value function's start and from one given. The fold returns the value it is given and its start a value it holds, and
+neither captures anything. The refusal of a format built for the measure answers an exception it holds.
 
 | Functions | On success | Refusal |
 |---|---|---|
-| `parse(text)`, `parse(text, start)`, of the text and of the fragment | 0 | 0 |
+| `readValue(text, value)`, `readValue(text, start, value)`, of the text and of the fragment | 0 | 0, the exception held |
 | the same over octets | 16, the view the tokens are handed in | 16, the view the refusal is handed |
-| `tryParse(text)`, whole, ranged and over a `StringBuilder` | 16, the `Optional` | 0 |
-| `JsonPointerRefusal.throwing()` | | 2,880 |
-| the validating parser [above](#the-callers-functions), its `parse(text)`, whole, ranged and over a `StringBuilder` | 0 | 0 |
+| `tryReadValue(text, value)`, whole, ranged and over a `StringBuilder` | 16, the `Optional` | 0 |
+| `readString` of a whole `String` | 0: the `String` given | 0, the exception held |
 
-What is written into the caller's buffer allocates nothing: `writeText` and `writeFragment` into a `byte[]`, and
-`writeText` into a `StringBuilder` with room for the text; nor do `textOctets`, `fragmentOctets`, `size`, `token`,
-`arrayIndex` and the `text()` a pointer holds.
+What is written into the caller's buffer allocates nothing: a format's `write` into a `byte[]`, and into a
+`StringBuilder` with room for the text, of a pointer and of a `String`; `violation`; and `textOctets`,
+`fragmentOctets`, `size`, `token`, `arrayIndex` and the `text()` a pointer holds. A write of a caller's tokens copies
+their list to an array once, 48 bytes for three, and a write refused for its length allocates only what its refusal
+makes.
 
-Measured on JDK 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and without compact
-object headers, which is the default to JDK 26 and which `parseAllocation` sets on later JDKs, **in the interpreter**
-(`-Xint`). Every figure is the same on JDK 21, 24, 25 and 26. The interpreter allocates exactly what the bytecode does,
-the same on every run; compiled code only allocates less, because C2's escape analysis removes an object, such as the
-`Optional` a `tryParse` returns, at some call sites and not at others. So each figure is the most a call allocates. On
-JDK 26 and later the JDK's decoder, through which a token read from octets or from a fragment's percent-encoding is
-made, allocates a `String` of its own and drops it, 24 bytes a token; the figures count it as the value's.
+These figures are the parser's of 1.0.0, measured on JDK 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed
+oops and class pointers and without compact object headers, which is the default to JDK 26 and which
+`parseAllocation` sets on later JDKs, **in the interpreter** (`-Xint`). Every figure was the same on JDK 21, 24, 25
+and 26. The format's reads were measured on JDK 21.0.12 to the same figures, and every figure is held as a ceiling
+on JDK 21.0.12 and 27.0.1. The interpreter allocates exactly what the bytecode does, the same on every run; compiled
+code only allocates less, because C2's escape analysis removes an object, such as the `Optional` a `tryRead`
+returns, at some call sites and not at others. So each figure is the most a call allocates. On JDK 26 and later the
+JDK's decoder, through which a token read from octets or from a fragment's percent-encoding is made, allocates a
+`String` of its own and drops it, 24 bytes a token; the figures count it as the value's.
 
-A format's reads allocate what the parser's of the same kind do, and its writes into a `byte[]` or a
-`StringBuilder` with room nothing; a write of a caller's tokens copies their list to an array, 48 bytes for three.
-`FormatParseAllocationTest` holds them.
-
-`JsonPointerParseAllocationTest` holds every figure as a ceiling, and a figure of zero to zero: a call fails it only by
+`FormatParseAllocationTest` holds every figure as a ceiling, and a figure of zero to zero: a call fails it only by
 allocating more, since a figure guards against a regression and a JDK that allocates less has made none.
-`./gradlew parseAllocation` runs it, and `test` runs it.
+`./gradlew parseAllocation` runs it, and `build` runs that.
 
 ## Speed
 
-Every parse judges the whole text first, one character at a time, and only then walks its tokens, so a refused text
+Every read judges the whole text first, one character at a time, and only then walks its tokens, so a refused text
 is never handed to a caller's function and a pointer's array is sized once. A token is copied only to become a
-`String` of its own: in place, the fold copies nothing. A writer into a `byte[]` counts its octets only where the
-array's room from the offset could be short of the longest text the tokens might make.
+`String` of its own: in place, the fold copies nothing. A write into a `byte[]` counts its octets only where the
+array's room from the offset could be short of the longest text the tokens might make. A write judges the length of
+the text it would write first, which stops past the bound, so a pointer far past it costs no more than one at it.
 
 The bound on a text's length costs a text of up to the bound in `char`s or octets nothing, since a code point is at
 least one of either. Between that and twice the bound in `char`s, a `String` is counted by the JDK's own
 `codePointCount`, and any other sequence is read as far as tells whether enough of its `char`s are pairs; octets are
 read up to four times the bound, as far as tells.
 
-Nanoseconds a call, median of 14 timed runs over two JVMs, each entry in a JVM of its own, cycling through 1,024
+Nanoseconds a call, of the parser of 1.0.0, whose reads and writes the format's are; the format was not timed.
+Median of 14 timed runs over two JVMs, each entry in a JVM of its own, cycling through 1,024
 distinct pointers of four tokens and 43 to 47 characters, such as `/definitions/address7/properties/street_name`,
 JDK 25.0.2, Apple M3 Max, JIT warmed, with the JDK's nearest call beside each where it has one:
 

@@ -5,15 +5,24 @@ port; its patch is this port's own.
 
 ## Unreleased
 
-An experiment for ltr8-io/ltr8-io-standards#99, not for release.
+An experiment for ltr8-io/ltr8-io-standards#99, not for release. It removes released names, which in every port would
+be a major version.
 
-- `JsonPointerFormat`, beside the parsers: one immutable object that reads a pointer and writes it, made by
-  `JsonPointerFormat.builder()` with `form`, `minLength`, `maxLength`, `readRefusal` and `writeRefusal`.
-  `JsonPointerFormat.STANDARD` and `JsonPointerFormat.FRAGMENT` are the two forms of no other option. Its reads are
-  `readJsonPointer`, `readString` and `readValue`, with a `tryRead` beside each and `isValid`; its writes are of a
-  `JsonPointer`, a caller's tokens and a `String` into a `StringBuilder`, and of a `JsonPointer` into a `byte[]`, each
-  held to the format's options, with `violation` to ask first.
-- `ReadRefusal` and `WriteRefusal`, whose methods answer the exception a refused read or write throws.
+- `JsonPointerFormat`: one immutable object that reads a pointer and writes it, made by `JsonPointerFormat.builder()`
+  with `form`, `minLength`, `maxLength`, `readRefusal` and `writeRefusal`. `JsonPointerFormat.STANDARD` and
+  `JsonPointerFormat.FRAGMENT` are the two forms of no other option. Its reads are `readJsonPointer`, `readString` and
+  `readValue`, the value function given at the read, with a `tryRead` beside each and `isValid`, each of a
+  `CharSequence`, a range of one and a range of a `byte[]`. Its writes are of a `JsonPointer`, a caller's tokens and a
+  `String` into a `StringBuilder`, and of a `JsonPointer` into a `byte[]`, each held to the format's options, with
+  `violation` to ask first.
+- `ReadRefusal` and `WriteRefusal`, whose methods answer the exception a refused read or write throws, and never a
+  value. `throwing()` of each is the default.
+- Removed: `JsonPointerParser` and its builder, `JsonPointerRefusal`, `JsonPointer.parser()` and `fragmentParser()`,
+  `JsonPointer`'s static `parse`, `tryParse`, `isValid` and their fragment forms, and its `writeText` and
+  `writeFragment`. The README's table gives the call that replaces each.
+- A write is now held to the format's `maxLength` and `minLength`, as a read is. `text()` and `fragment()` are not.
+- The README and the Javadoc of `JsonPointer.parseFragment` said `%7E30` is the escape `~0`. It is not: it decodes to
+  `~3`, and is refused. `%7E%30` is.
 
 ## 1.0.0 - 2026-12-17
 

@@ -16,7 +16,7 @@
 package io.ltr8.jsonpointer;
 
 /**
- * {@link JsonPointerValue#pointer()}. A parser recognises it by identity and builds the pointer directly, so its
+ * {@link JsonPointerValue#pointer()}. A format recognises it by identity and builds the pointer directly, so its
  * methods serve only a caller who calls them: building a pointer a token at a time copies its array at each.
  */
 final class PointerValue implements JsonPointerValue<JsonPointer> {

@@ -16,9 +16,9 @@
 /**
  * JSON Pointer, RFC 6901: a sequence of reference tokens, written as text in which each token follows a {@code /}
  * and {@code ~} and {@code /} within a token are written {@code ~0} and {@code ~1}. {@link
- * io.ltr8.jsonpointer.JsonPointer} is the value and holds the functions over it: its text read to its tokens and
- * written back, in the pointer's own form (§3) and as a URI fragment identifier (§6), and §4's rule for a token that
- * indexes an array.
+ * io.ltr8.jsonpointer.JsonPointer} is the value, with §4's rule for a token that indexes an array, and
+ * {@link io.ltr8.jsonpointer.JsonPointerFormat} reads it from its text and writes it back, in the pointer's own form
+ * (§3) or as a URI fragment identifier (§6), under one set of options.
  *
  * <h2>Conformance to RFC 6901</h2>
  *
@@ -35,7 +35,8 @@
  * string's own escaping and is the JSON parser's, not this package's.
  *
  * <p><b>A text has a bound on its length</b>, which RFC 6901 does not give one: 1,024 code points for a pointer and 8,192
- * for a fragment, unless a {@link io.ltr8.jsonpointer.JsonPointerParser} is made with another, of eight times those at
- * most. A pointer made from its tokens has none, nor does writing one.
+ * for a fragment, unless a {@link io.ltr8.jsonpointer.JsonPointerFormat} is made with another, of eight times those at
+ * most. A format's write holds the text it writes to the same bound. A pointer made from its tokens has none, nor have
+ * its {@code text()} and {@code fragment()}.
  */
 package io.ltr8.jsonpointer;

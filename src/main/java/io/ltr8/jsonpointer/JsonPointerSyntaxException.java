@@ -16,9 +16,9 @@
 package io.ltr8.jsonpointer;
 
 /**
- * Thrown by {@link JsonPointer#parse}, {@link JsonPointer#parseFragment} and {@link JsonPointerParser#parse}, and by
- * {@link JsonPointerRefusal#throwing()} in any parse given it, when the text is not a JSON Pointer in the form read,
- * and by nothing else. A text of a length the parser does not take is refused first, with a
+ * Thrown by a read of a {@link JsonPointerFormat} with the default {@link ReadRefusal#throwing()}, when the text is not
+ * a JSON Pointer in the format's form, and by a write of a {@code String} with {@link WriteRefusal#throwing()} for the
+ * same text, and by nothing else. A text of a length the format does not take is refused first, with a
  * {@link JsonPointerConstraintException}. {@link #reason()} and {@link #index()} say what was wrong and where, and are
  * the same in every port of this library; the message is for reading, and may change. The exception holds nothing of
  * the text, no character or octet of it and nothing made from it, so that it is safe to log: its message states the

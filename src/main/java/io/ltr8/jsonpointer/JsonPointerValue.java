@@ -19,32 +19,30 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
- * Makes the value of a pointer a parse admits, one reference token at a time, from the value the tokens before it
- * made: bound to a parser by {@link JsonPointerParser.Builder#reading}, or given to a read of a
- * {@link JsonPointerFormat}, {@link JsonPointerFormat#readValue(CharSequence, JsonPointerValue)}, so that the caller
- * decides what is built. It is a fold. A parse begins from a start value, the value of the empty pointer, calls
- * {@link #token} once for each token, in order, and returns what the last call returns, or the start value for the
- * empty pointer. The value can be a node of the caller's document that each token steps into, so that a pointer is
- * evaluated as it is read.
+ * Makes the value of a pointer a read admits, one reference token at a time, from the value the tokens before it
+ * made: given to a read of a {@link JsonPointerFormat}, {@link JsonPointerFormat#readValue(CharSequence,
+ * JsonPointerValue)}, so that the caller decides what is built, read by read, and one format serves every value. It is
+ * a fold. A read begins from a start value, the value of the empty pointer, calls {@link #token} once for each token,
+ * in order, and returns what the last call returns, or the start value for the empty pointer. The value can be a node
+ * of the caller's document that each token steps into, so that a pointer is evaluated as it is read.
  *
- * <p>A parse given a start value begins from it: the document a pointer is evaluated in is given so, to each parse.
- * A parse given none begins from {@link #start()}, called once for the parse, after the text is judged and before
- * the first token: a value function whose fold changes its value makes a new one there, so that no two parses share
- * it.
+ * <p>A read given a start value begins from it: the document a pointer is evaluated in is given so, to each read. A
+ * read given none begins from {@link #start()}, called once for the read, after the text is judged and before the
+ * first token: a value function whose fold changes its value makes a new one there, so that no two reads share it.
  *
  * <p>The whole text is judged before {@code start} or {@code token} is first called, so a refused text calls neither.
- * A function that captures nothing serves every parse, and where it allocates nothing, neither does the parse over a
+ * A function that captures nothing serves every read, and where it allocates nothing, neither does the read over a
  * {@link CharSequence} of tokens that need no decoding. {@link #of} makes one of two lambdas, and {@link #pointer()}
  * is the one that makes a {@link JsonPointer}.
  *
- * @param <T> the value the parse returns
+ * @param <T> the value the read returns
  */
 public interface JsonPointerValue<T> {
 
     /**
-     * The value of the empty pointer, which the first token is given, for a parse given no start value: called once
-     * for each such parse, so that it may return a new value each time. What it returns, null included, is the
-     * value the first token is given, and the parse's result where there is none.
+     * The value of the empty pointer, which the first token is given, for a read given no start value: called once
+     * for each such read, so that it may return a new value each time. What it returns, null included, is the
+     * value the first token is given, and the read's result where there is none.
      */
     T start();
 
@@ -82,12 +80,12 @@ public interface JsonPointerValue<T> {
     }
 
     /**
-     * The value function {@link JsonPointer#parse(CharSequence)} reads with: the pointer of its start value's tokens
-     * and then the text's, so that a parse given no start value reads the text's pointer. Its {@code token} steps
-     * from a null value as from the empty pointer, and a parse of the empty pointer answers its start value, null
-     * included, as with every value function. A parser reading with it calls {@code start} as for any value function
-     * and never {@code token}: it builds the pointer directly, its array of tokens sized once, and answers what a fold
-     * through the two methods answers.
+     * The value function {@link JsonPointerFormat#readJsonPointer(CharSequence)} reads with: the pointer of its start
+     * value's tokens and then the text's, so that a read given no start value reads the text's pointer. Its
+     * {@code token} steps from a null value as from the empty pointer, and a read of the empty pointer answers its
+     * start value, null included, as with every value function. A format reading with it calls {@code start} as for
+     * any value function and never {@code token}: it builds the pointer directly, its array of tokens sized once, and
+     * answers what a fold through the two methods answers.
      */
     static JsonPointerValue<JsonPointer> pointer() {
         return PointerValue.INSTANCE;

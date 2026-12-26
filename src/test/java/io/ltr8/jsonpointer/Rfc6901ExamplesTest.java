@@ -15,6 +15,8 @@
  */
 package io.ltr8.jsonpointer;
 
+import static io.ltr8.jsonpointer.JsonPointerFormat.FRAGMENT;
+import static io.ltr8.jsonpointer.JsonPointerFormat.STANDARD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.charset.StandardCharsets;
@@ -72,28 +74,28 @@ class Rfc6901ExamplesTest {
     @ParameterizedTest
     @MethodSource("section5")
     void theTextReadsToTheTokensAndIsWrittenBackTheSame(Row row) {
-        JsonPointer pointer = JsonPointer.parse(row.written());
+        JsonPointer pointer = STANDARD.readJsonPointer(row.written());
         assertEquals(row.tokens(), pointer.tokens());
         assertEquals(JsonPointer.of(row.tokens()), pointer);
         assertEquals(row.written(), JsonPointer.of(row.tokens()).text());
         byte[] utf8 = row.written().getBytes(StandardCharsets.UTF_8);
-        assertEquals(pointer, JsonPointer.parse(utf8, 0, utf8.length));
+        assertEquals(pointer, STANDARD.readJsonPointer(utf8, 0, utf8.length));
     }
 
     @ParameterizedTest
     @MethodSource("section6")
     void theFragmentReadsToTheTokensAndIsWrittenBackTheSame(Row row) {
-        JsonPointer pointer = JsonPointer.parseFragment(row.written());
+        JsonPointer pointer = FRAGMENT.readJsonPointer(row.written());
         assertEquals(row.tokens(), pointer.tokens());
         assertEquals(row.written(), JsonPointer.of(row.tokens()).fragment());
         byte[] ascii = row.written().getBytes(StandardCharsets.US_ASCII);
-        assertEquals(pointer, JsonPointer.parseFragment(ascii, 0, ascii.length));
+        assertEquals(pointer, FRAGMENT.readJsonPointer(ascii, 0, ascii.length));
     }
 
     @ParameterizedTest
     @MethodSource("section5")
     void eachRowOfTheTwoTablesNamesTheSameTokens(Row row) {
         Row fragment = section6().get(section5().indexOf(row));
-        assertEquals(JsonPointer.parse(row.written()), JsonPointer.parseFragment(fragment.written()));
+        assertEquals(STANDARD.readJsonPointer(row.written()), FRAGMENT.readJsonPointer(fragment.written()));
     }
 }

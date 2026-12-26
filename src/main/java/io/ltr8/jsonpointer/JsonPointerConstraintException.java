@@ -16,14 +16,15 @@
 package io.ltr8.jsonpointer;
 
 /**
- * Thrown by a parse of a text whose length is not one its parser takes, and by nothing else: the text is longer than
- * the parser's {@code maxLength}, which every parse has, or shorter than its {@code minLength}. {@link #constraint()}
+ * Thrown by a read of a text whose length is not one its {@link JsonPointerFormat} takes, and by a write of a text
+ * that would be such, with the default refusals, and by nothing else: the text is longer than the format's
+ * {@code maxLength}, which every format has, or shorter than its {@code minLength}. {@link #constraint()}
  * says which, and is the same in every port of this library, and {@link #bound()} gives that option's figure; the
  * message is for reading, and may change. Like a syntax exception, it holds nothing of the text: its message states the
  * constraint and the bound.
  *
  * <p>The length is judged before anything else of the text, so a text refused for it may be no JSON Pointer. A text
- * that is none, of a length the parser takes, is refused with a {@link JsonPointerSyntaxException}.
+ * that is none, of a length the format takes, is refused with a {@link JsonPointerSyntaxException}.
  */
 public final class JsonPointerConstraintException extends JsonPointerParserException {
 
@@ -35,10 +36,10 @@ public final class JsonPointerConstraintException extends JsonPointerParserExcep
      */
     public enum Constraint {
 
-        /** The text is shorter than the parser's {@code minLength}. */
+        /** The text is shorter than the format's {@code minLength}. */
         MIN_LENGTH,
 
-        /** The text is longer than the parser's {@code maxLength}. */
+        /** The text is longer than the format's {@code maxLength}. */
         MAX_LENGTH
     }
 
@@ -60,7 +61,7 @@ public final class JsonPointerConstraintException extends JsonPointerParserExcep
     }
 
     /**
-     * The parser's {@code minLength} or {@code maxLength}, the one {@link #constraint()} names, in code points: the
+     * The format's {@code minLength} or {@code maxLength}, the one {@link #constraint()} names, in code points: the
      * option's figure, and nothing of the text.
      */
     public int bound() {
