@@ -20,10 +20,12 @@ import java.util.function.Supplier;
 
 /**
  * Makes the value of a pointer a parse admits, one reference token at a time, from the value the tokens before it
- * made: bound to a parser by {@link JsonPointerParser.Builder#reading}, so that the caller decides what is built. It
- * is a fold. A parse begins from a start value, the value of the empty pointer, calls {@link #token} once for each
- * token, in order, and returns what the last call returns, or the start value for the empty pointer. The value can
- * be a node of the caller's document that each token steps into, so that a pointer is evaluated as it is read.
+ * made: bound to a parser by {@link JsonPointerParser.Builder#reading}, or given to a read of a
+ * {@link JsonPointerFormat}, {@link JsonPointerFormat#readValue(CharSequence, JsonPointerValue)}, so that the caller
+ * decides what is built. It is a fold. A parse begins from a start value, the value of the empty pointer, calls
+ * {@link #token} once for each token, in order, and returns what the last call returns, or the start value for the
+ * empty pointer. The value can be a node of the caller's document that each token steps into, so that a pointer is
+ * evaluated as it is read.
  *
  * <p>A parse given a start value begins from it: the document a pointer is evaluated in is given so, to each parse.
  * A parse given none begins from {@link #start()}, called once for the parse, after the text is judged and before

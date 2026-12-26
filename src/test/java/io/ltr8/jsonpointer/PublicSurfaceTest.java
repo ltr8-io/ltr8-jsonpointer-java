@@ -62,7 +62,8 @@ class PublicSurfaceTest {
                 "JsonPointerSyntaxException$Reason",
                 "JsonPointerConstraintException", "JsonPointerConstraintException$Constraint", "JsonPointerParser",
                 "JsonPointerParser$Builder", "JsonPointerValue", "JsonPointerValue$TokenFunction", "JsonPointerRefusal",
-                "JsonPointerRefusal$SyntaxFunction", "JsonPointerRefusal$LengthFunction"), exported);
+                "JsonPointerRefusal$SyntaxFunction", "JsonPointerRefusal$LengthFunction", "JsonPointerFormat",
+                "JsonPointerFormat$Builder", "JsonPointerFormat$Form", "ReadRefusal", "WriteRefusal"), exported);
     }
 
     @Test

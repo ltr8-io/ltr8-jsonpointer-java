@@ -1,0 +1,801 @@
+/*
+ * Copyright (c) 2026, Litterat Pty Ltd. All Rights Reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.ltr8.jsonpointer;
+
+import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
+import io.ltr8.unicode.units.CodePoints;
+import io.ltr8.unicode.units.Utf16;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Reads a JSON Pointer from its text and writes it back, in one form and under one set of options: from
+ * {@link #builder()}. Immutable, and as safe to share between threads as the refusals it is built with; safe where it
+ * is given none.
+ *
+ * <p>The form is the pointer's own text, §3, or its URI fragment identifier, §6 ({@link Form}): one value, a sequence
+ * of reference tokens, written in two ways. A text is held to a length in code points, judged before anything else of
+ * it, as it is written: a {@code ~0} is two and a {@code %C3%A9} six, a character beyond U+FFFF one and a surrogate
+ * that is not half of a pair one. Of octets it is the code points they decode to, each maximal subpart of an
+ * ill-formed sequence one. A range is held to its own length.
+ *
+ * <table>
+ * <caption>The bounds of each form, in code points</caption>
+ * <tr><th></th><th>{@code maxLength} by default</th><th>The greatest {@code maxLength}</th></tr>
+ * <tr><td>{@link Form#TEXT}</td><td>1,024</td><td>8,192</td></tr>
+ * <tr><td>{@link Form#FRAGMENT}</td><td>8,192</td><td>65,536</td></tr>
+ * </table>
+ *
+ * <p>A read takes a whole text, a range {@code [from, to)} of one, or a range of the octets of a {@code byte[]}: UTF-8
+ * for the text, ASCII for the fragment. Each read is named for what it answers: {@link #readJsonPointer}, the pointer;
+ * {@link #readString}, the text as it was given; and {@link #readValue(CharSequence, JsonPointerValue)}, what the
+ * caller's value function folds of the tokens, given at the read, from its start or from one the read is given. The
+ * whole text is judged before the value function is first called. A refused read throws what the format's
+ * {@link ReadRefusal} answers. {@code tryRead} and its siblings answer empty in place of refusing, and
+ * {@link #isValid} a boolean; neither calls the refusal, and neither makes an exception. An index counts the caller's
+ * unit from the start of the caller's buffer: UTF-16 units of a {@code CharSequence}, octets of a {@code byte[]}.
+ *
+ * <p>A write appends the text that a read of this format gives back as the same pointer: in the text form the one
+ * text a pointer has, and in the fragment form the spelling with the fewest percent-encodings, in upper case. It
+ * refuses where that read would refuse the text, which for a pointer is only for its length, through the format's
+ * {@link WriteRefusal}, and the destination is then as it was. A write of a {@code String} appends it as given, where
+ * a read of it would succeed.
+ *
+ * <p>Text and octets must not change during a call, and nothing retains them after the call returns, save that a
+ * pointer read from a whole {@code String} in the text form holds it as its {@link JsonPointer#text()}. Every method
+ * refuses a null argument with a {@link NullPointerException} naming it, save the start value of a fold, which is the
+ * caller's.
+ */
+public final class JsonPointerFormat {
+
+    /** The format of the text form and no option set: RFC 6901's reading, and the library's refusals. */
+    public static final JsonPointerFormat STANDARD = builder().build();
+
+    /** The format of the fragment form and no other option set. */
+    public static final JsonPointerFormat FRAGMENT = builder().form(Form.FRAGMENT).build();
+
+    private static final int DEFAULT_TEXT_LENGTH = 1_024;
+    private static final int DEFAULT_FRAGMENT_LENGTH = 8_192;
+    /** How many times its default a bound may be set to. */
+    private static final int UPPER_BOUND = 8;
+
+    /** Judgements beside {@link PointerScanner}'s, below any refusal of its own. */
+    private static final long TOO_SHORT = Long.MIN_VALUE;
+    private static final long TOO_LONG = Long.MIN_VALUE + 1;
+
+    /**
+     * The two forms a pointer is written in. A choice between readings of one value, so the form is an option of a
+     * format and not a format of its own.
+     */
+    public enum Form {
+
+        /**
+         * The pointer's text, §3: empty, or a {@code /} before each token, a {@code ~} in a token written {@code ~0}
+         * and a {@code /} written {@code ~1}, and every other code point standing for itself.
+         */
+        TEXT,
+
+        /**
+         * The pointer's URI fragment identifier, §6: RFC 3986's {@code fragment}, without the {@code #} before it,
+         * percent-decoded to octets that must be UTF-8, which are the pointer's text. Percent-encoding is read in
+         * either case, and any octet may be percent-encoded: {@code %2F} is a {@code /} and separates tokens, and
+         * {@code %7E%30} is the escape {@code ~0}. The {@code #} is refused as any other character the production
+         * does not admit.
+         */
+        FRAGMENT
+    }
+
+    private final Form form;
+    private final boolean fragment;
+    private final int minLength;
+    private final int maxLength;
+    private final ReadRefusal readRefusal;
+    private final WriteRefusal writeRefusal;
+
+    private JsonPointerFormat(Builder builder, int maxLength) {
+        form = builder.form;
+        fragment = builder.form == Form.FRAGMENT;
+        minLength = builder.minLength;
+        this.maxLength = maxLength;
+        readRefusal = builder.readRefusal;
+        writeRefusal = builder.writeRefusal;
+    }
+
+    /** A builder of the text form, no bound but its default, and the library's refusals. */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /** The form this format reads and writes. */
+    public Form form() {
+        return form;
+    }
+
+    /** The least length of a text, in code points: 0 unless it was given. */
+    public int minLength() {
+        return minLength;
+    }
+
+    /** The greatest length of a text, in code points: the form's default unless it was given. */
+    public int maxLength() {
+        return maxLength;
+    }
+
+    // ---- The pointer ----
+
+    /** As {@link #readJsonPointer(CharSequence, int, int)}, of the whole of {@code text}. */
+    public JsonPointer readJsonPointer(CharSequence text) {
+        return readJsonPointer(text, 0, length(text));
+    }
+
+    /**
+     * The pointer {@code [from, to)} of {@code text} holds, if the options admit it.
+     *
+     * @throws RuntimeException what the format's {@link ReadRefusal} answers, by default a
+     *         {@link JsonPointerSyntaxException} where the text is no pointer in the format's form, or a
+     *         {@link JsonPointerConstraintException} where its length is not one the format takes
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public JsonPointer readJsonPointer(CharSequence text, int from, int to) {
+        long judged = judge(text, from, to);
+        if (judged < 0) {
+            throw refusal(text, from, to, judged);
+        }
+        return build(text, from, to, (int) judged, JsonPointer.EMPTY);
+    }
+
+    /**
+     * As {@link #readJsonPointer(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}, read in
+     * place: UTF-8 in the text form, where octets that are not well-formed UTF-8 are refused as {@code ENCODING}, and
+     * ASCII in the fragment form, where an octet beyond ASCII is refused as {@code CHARACTER}. The refusal is handed
+     * them as a {@link CharSequence} whose every character is the octet of its value, and its index counts octets.
+     */
+    public JsonPointer readJsonPointer(byte[] text, int from, int to) {
+        long judged = judge(text, from, to);
+        if (judged < 0) {
+            throw refusal(new Octets(text), from, to, judged);
+        }
+        return build(text, from, to, (int) judged, JsonPointer.EMPTY);
+    }
+
+    /** As {@link #tryReadJsonPointer(CharSequence, int, int)}, of the whole of {@code text}. */
+    public Optional<JsonPointer> tryReadJsonPointer(CharSequence text) {
+        return tryReadJsonPointer(text, 0, length(text));
+    }
+
+    /**
+     * The pointer {@link #readJsonPointer(CharSequence, int, int)} would answer, or empty where it would refuse the
+     * text. The refusal is not called.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public Optional<JsonPointer> tryReadJsonPointer(CharSequence text, int from, int to) {
+        long judged = judge(text, from, to);
+        return judged < 0 ? Optional.empty() : Optional.of(build(text, from, to, (int) judged, JsonPointer.EMPTY));
+    }
+
+    /** As {@link #tryReadJsonPointer(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<JsonPointer> tryReadJsonPointer(byte[] text, int from, int to) {
+        long judged = judge(text, from, to);
+        return judged < 0 ? Optional.empty() : Optional.of(build(text, from, to, (int) judged, JsonPointer.EMPTY));
+    }
+
+    // ---- A fold of the caller's ----
+
+    /** As {@link #readValue(CharSequence, int, int, JsonPointerValue)}, of the whole of {@code text}. */
+    public <T> T readValue(CharSequence text, JsonPointerValue<T> value) {
+        return readValue(text, 0, length(text), value);
+    }
+
+    /**
+     * What {@code value} folds of the tokens of the pointer {@code [from, to)} of {@code text} holds, from its
+     * {@link JsonPointerValue#start()}, called once for the read, if the options admit the text. The whole text is
+     * judged before either function is first called, so a refused text calls neither; what either returns or throws
+     * is the read's, null included.
+     *
+     * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} or {@code value} is null
+     */
+    public <T> T readValue(CharSequence text, int from, int to, JsonPointerValue<T> value) {
+        checked(text, from, to);
+        Objects.requireNonNull(value, "value");
+        long judged = judge(text, from, to);
+        if (judged < 0) {
+            throw refusal(text, from, to, judged);
+        }
+        return fold(text, from, to, (int) judged, value, value.start());
+    }
+
+    /** As {@link #readValue(CharSequence, int, int, JsonPointerValue)}, of the octets {@code [from, to)} of {@code text}. */
+    public <T> T readValue(byte[] text, int from, int to, JsonPointerValue<T> value) {
+        checked(text, from, to);
+        Objects.requireNonNull(value, "value");
+        long judged = judge(text, from, to);
+        if (judged < 0) {
+            throw refusal(new Octets(text), from, to, judged);
+        }
+        return fold(text, from, to, (int) judged, value, value.start());
+    }
+
+    /** As {@link #readValue(CharSequence, int, int, Object, JsonPointerValue)}, of the whole of {@code text}. */
+    public <T> T readValue(CharSequence text, T start, JsonPointerValue<T> value) {
+        return readValue(text, 0, length(text), start, value);
+    }
+
+    /**
+     * {@link #readValue(CharSequence, int, int, JsonPointerValue)} with the fold begun from {@code start}, not from the
+     * value function's start, which is not called: the document a pointer is evaluated in, or a value of the caller's
+     * own for this read. With {@link JsonPointerValue#pointer()}, the pointer of {@code start}'s tokens and then the
+     * text's.
+     *
+     * @param start the value of the empty pointer, which the first token is given and the read answers where there is
+     *        none, null included, whatever the value function; null is the caller's to give
+     * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} or {@code value} is null
+     */
+    public <T> T readValue(CharSequence text, int from, int to, T start, JsonPointerValue<T> value) {
+        checked(text, from, to);
+        Objects.requireNonNull(value, "value");
+        long judged = judge(text, from, to);
+        if (judged < 0) {
+            throw refusal(text, from, to, judged);
+        }
+        return fold(text, from, to, (int) judged, value, start);
+    }
+
+    /**
+     * As {@link #readValue(CharSequence, int, int, Object, JsonPointerValue)}, of the octets {@code [from, to)} of
+     * {@code text}.
+     */
+    public <T> T readValue(byte[] text, int from, int to, T start, JsonPointerValue<T> value) {
+        checked(text, from, to);
+        Objects.requireNonNull(value, "value");
+        long judged = judge(text, from, to);
+        if (judged < 0) {
+            throw refusal(new Octets(text), from, to, judged);
+        }
+        return fold(text, from, to, (int) judged, value, start);
+    }
+
+    /** As {@link #tryReadValue(CharSequence, int, int, JsonPointerValue)}, of the whole of {@code text}. */
+    public <T> Optional<T> tryReadValue(CharSequence text, JsonPointerValue<T> value) {
+        return tryReadValue(text, 0, length(text), value);
+    }
+
+    /**
+     * What {@link #readValue(CharSequence, int, int, JsonPointerValue)} would answer, or empty where it would refuse
+     * the text; a fold's null is empty too. The refusal is not called.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} or {@code value} is null
+     */
+    public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, JsonPointerValue<T> value) {
+        checked(text, from, to);
+        Objects.requireNonNull(value, "value");
+        long judged = judge(text, from, to);
+        return judged < 0 ? Optional.empty()
+                : Optional.ofNullable(fold(text, from, to, (int) judged, value, value.start()));
+    }
+
+    /** As {@link #tryReadValue(CharSequence, int, int, JsonPointerValue)}, of the octets {@code [from, to)}. */
+    public <T> Optional<T> tryReadValue(byte[] text, int from, int to, JsonPointerValue<T> value) {
+        checked(text, from, to);
+        Objects.requireNonNull(value, "value");
+        long judged = judge(text, from, to);
+        return judged < 0 ? Optional.empty()
+                : Optional.ofNullable(fold(text, from, to, (int) judged, value, value.start()));
+    }
+
+    /** As {@link #tryReadValue(CharSequence, int, int, Object, JsonPointerValue)}, of the whole of {@code text}. */
+    public <T> Optional<T> tryReadValue(CharSequence text, T start, JsonPointerValue<T> value) {
+        return tryReadValue(text, 0, length(text), start, value);
+    }
+
+    /**
+     * What {@link #readValue(CharSequence, int, int, Object, JsonPointerValue)} would answer, or empty where it would
+     * refuse the text; a fold's null is empty too. The refusal is not called.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} or {@code value} is null
+     */
+    public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, T start, JsonPointerValue<T> value) {
+        checked(text, from, to);
+        Objects.requireNonNull(value, "value");
+        long judged = judge(text, from, to);
+        return judged < 0 ? Optional.empty() : Optional.ofNullable(fold(text, from, to, (int) judged, value, start));
+    }
+
+    /**
+     * As {@link #tryReadValue(CharSequence, int, int, Object, JsonPointerValue)}, of the octets {@code [from, to)} of
+     * {@code text}.
+     */
+    public <T> Optional<T> tryReadValue(byte[] text, int from, int to, T start, JsonPointerValue<T> value) {
+        checked(text, from, to);
+        Objects.requireNonNull(value, "value");
+        long judged = judge(text, from, to);
+        return judged < 0 ? Optional.empty() : Optional.ofNullable(fold(text, from, to, (int) judged, value, start));
+    }
+
+    // ---- The text as given ----
+
+    /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
+    public String readString(CharSequence text) {
+        return readString(text, 0, length(text));
+    }
+
+    /**
+     * The text {@code [from, to)} of {@code text}, as it was given, if {@link #readJsonPointer(CharSequence, int, int)}
+     * would read it: judged by every option, and refused as that read refuses it. A whole {@code String} is answered
+     * itself.
+     *
+     * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public String readString(CharSequence text, int from, int to) {
+        long judged = judge(text, from, to);
+        if (judged < 0) {
+            throw refusal(text, from, to, judged);
+        }
+        return string(text, from, to);
+    }
+
+    /**
+     * As {@link #readString(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}: the text they
+     * are, decoded from UTF-8 in the text form and from ASCII in the fragment form.
+     */
+    public String readString(byte[] text, int from, int to) {
+        long judged = judge(text, from, to);
+        if (judged < 0) {
+            throw refusal(new Octets(text), from, to, judged);
+        }
+        return string(text, from, to);
+    }
+
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the whole of {@code text}. */
+    public Optional<String> tryReadString(CharSequence text) {
+        return tryReadString(text, 0, length(text));
+    }
+
+    /**
+     * What {@link #readString(CharSequence, int, int)} would answer, or empty where it would refuse the text. The
+     * refusal is not called.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public Optional<String> tryReadString(CharSequence text, int from, int to) {
+        return judge(text, from, to) < 0 ? Optional.empty() : Optional.of(string(text, from, to));
+    }
+
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<String> tryReadString(byte[] text, int from, int to) {
+        return judge(text, from, to) < 0 ? Optional.empty() : Optional.of(string(text, from, to));
+    }
+
+    // ---- The check ----
+
+    /** As {@link #isValid(CharSequence, int, int)}, of the whole of {@code text}. */
+    public boolean isValid(CharSequence text) {
+        return isValid(text, 0, length(text));
+    }
+
+    /**
+     * Whether a read of {@code [from, to)} of {@code text} would succeed: no function is called, and no exception made.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public boolean isValid(CharSequence text, int from, int to) {
+        return judge(text, from, to) >= 0;
+    }
+
+    /** As {@link #isValid(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public boolean isValid(byte[] text, int from, int to) {
+        return judge(text, from, to) >= 0;
+    }
+
+    // ---- The writes ----
+
+    /**
+     * Appends the text of {@code pointer} in the format's form to {@code sink}, which a read of this format reads back
+     * to an equal pointer: in the text form its one text, and in the fragment form its text in UTF-8 with each octet
+     * RFC 3986's {@code fragment} does not admit percent-encoded in upper case, as RFC 3986 §2.1 recommends.
+     *
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default a
+     *         {@link JsonPointerConstraintException}, where the text would be of a length the format does not take
+     * @throws NullPointerException if an argument is null
+     */
+    public void write(StringBuilder sink, JsonPointer pointer) {
+        Objects.requireNonNull(sink, "sink");
+        Objects.requireNonNull(pointer, "pointer");
+        judgeWritten(pointer.tokens);
+        String held = pointer.heldText();
+        if (fragment) {
+            PointerText.appendFragment(sink, pointer.tokens);
+        } else if (held != null) {
+            sink.append(held);
+        } else {
+            PointerText.appendText(sink, pointer.tokens);
+        }
+    }
+
+    /**
+     * Appends the text of the pointer of {@code tokens}, in order, as {@link #write(StringBuilder, JsonPointer)}
+     * appends a pointer's: the tokens a {@link JsonPointerValue} is handed, decoded, so that a caller's own type is
+     * written as it is read. The tokens are read once, before anything is appended.
+     *
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, as {@link #write(StringBuilder,
+     *         JsonPointer)} refuses
+     * @throws IllegalArgumentException if a token holds a surrogate that is not half of a pair, which no read hands a
+     *         value function, as {@link JsonPointer#of(List)} refuses it
+     * @throws NullPointerException if an argument or a token is null
+     */
+    public void write(StringBuilder sink, List<? extends CharSequence> tokens) {
+        Objects.requireNonNull(sink, "sink");
+        CharSequence[] parts = parts(tokens);
+        judgeWritten(parts);
+        if (fragment) {
+            PointerText.appendFragment(sink, parts);
+        } else {
+            PointerText.appendText(sink, parts);
+        }
+    }
+
+    /**
+     * Appends {@code text} to {@code sink} as it is given, where {@link #readString(CharSequence)} reads it.
+     *
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text,
+     *         with the reason and the index, or the constraint and the bound, the read gives
+     * @throws NullPointerException if an argument is null
+     */
+    public void write(StringBuilder sink, String text) {
+        Objects.requireNonNull(sink, "sink");
+        long judged = judge(Objects.requireNonNull(text, "text"), 0, text.length());
+        if (judged < 0) {
+            throw judged == TOO_LONG ? writeRefusal.length(Constraint.MAX_LENGTH, maxLength)
+                    : judged == TOO_SHORT ? writeRefusal.length(Constraint.MIN_LENGTH, minLength)
+                    : writeRefusal.syntax(text, PointerScanner.reason(judged), PointerScanner.index(judged));
+        }
+        sink.append(text);
+    }
+
+    /**
+     * Writes the text of {@code pointer} in the format's form into {@code destination} from {@code offset}, as
+     * {@link #write(StringBuilder, JsonPointer)} writes it: in UTF-8 in the text form, and as ASCII octets in the
+     * fragment form. {@link JsonPointer#textOctets()} and {@link JsonPointer#fragmentOctets()} count them.
+     *
+     * @return the index after the last octet written
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, as {@link #write(StringBuilder,
+     *         JsonPointer)} refuses, before anything is written
+     * @throws IndexOutOfBoundsException if {@code destination} holds fewer octets from {@code offset} than the text is
+     *         written in, before anything is written
+     * @throws NullPointerException if an argument is null
+     */
+    public int write(byte[] destination, int offset, JsonPointer pointer) {
+        Objects.requireNonNull(destination, "destination");
+        Objects.requireNonNull(pointer, "pointer");
+        judgeWritten(pointer.tokens);
+        return fragment ? PointerText.writeFragment(pointer.tokens, destination, offset)
+                : PointerText.writeText(pointer.tokens, destination, offset);
+    }
+
+    /**
+     * The option a write of {@code pointer} would be refused for, or empty where it would be written. No text is made.
+     *
+     * @throws NullPointerException if {@code pointer} is null
+     */
+    public Optional<Constraint> violation(JsonPointer pointer) {
+        return Optional.ofNullable(broken(Objects.requireNonNull(pointer, "pointer").tokens));
+    }
+
+    /**
+     * The option a write of the pointer of {@code tokens} would be refused for, or empty where it would be written.
+     *
+     * @throws IllegalArgumentException if a token holds a surrogate that is not half of a pair
+     * @throws NullPointerException if {@code tokens} or a token is null
+     */
+    public Optional<Constraint> violation(List<? extends CharSequence> tokens) {
+        return Optional.ofNullable(broken(parts(tokens)));
+    }
+
+    private void judgeWritten(CharSequence[] tokens) {
+        Constraint broken = broken(tokens);
+        if (broken != null) {
+            throw writeRefusal.length(broken, broken == Constraint.MAX_LENGTH ? maxLength : minLength);
+        }
+    }
+
+    private Constraint broken(CharSequence[] tokens) {
+        long length = PointerText.length(tokens, fragment, maxLength);
+        return length > maxLength ? Constraint.MAX_LENGTH : length < minLength ? Constraint.MIN_LENGTH : null;
+    }
+
+    /** The caller's tokens, copied once so that what is judged is what is written. */
+    private static CharSequence[] parts(List<? extends CharSequence> tokens) {
+        CharSequence[] parts = Objects.requireNonNull(tokens, "tokens").toArray(new CharSequence[0]);
+        for (CharSequence part : parts) {
+            int lone = Utf16.loneSurrogateIndex(Objects.requireNonNull(part, "token"));
+            if (lone >= 0) {
+                throw new IllegalArgumentException("a token holds a lone surrogate at index " + lone);
+            }
+        }
+        return parts;
+    }
+
+    // ---- The read ----
+
+    private static int length(CharSequence text) {
+        return Objects.requireNonNull(text, "text").length();
+    }
+
+    private static void checked(CharSequence text, int from, int to) {
+        Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
+    }
+
+    private static void checked(byte[] text, int from, int to) {
+        Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length);
+    }
+
+    /** The range as a {@code String}: a whole {@code String} is itself, and nothing is copied twice. */
+    private static String string(CharSequence text, int from, int to) {
+        if (text instanceof String string) {
+            return string.substring(from, to);
+        }
+        return new StringBuilder(to - from).append(text, from, to).toString();
+    }
+
+    private String string(byte[] text, int from, int to) {
+        return new String(text, from, to - from, fragment ? StandardCharsets.ISO_8859_1 : StandardCharsets.UTF_8);
+    }
+
+    /** The scan of a text of a length this format takes, and otherwise what is wrong with its length. */
+    private long judge(CharSequence text, int from, int to) {
+        checked(text, from, to);
+        if (CodePoints.isShorterThan(text, from, to, minLength)) {
+            return TOO_SHORT;
+        }
+        if (CodePoints.isLongerThan(text, from, to, maxLength)) {
+            return TOO_LONG;
+        }
+        return fragment ? PointerScanner.scanFragment(text, from, to) : PointerScanner.scanText(text, from, to);
+    }
+
+    private long judge(byte[] text, int from, int to) {
+        checked(text, from, to);
+        if (CodePoints.isShorterThan(text, from, to, minLength)) {
+            return TOO_SHORT;
+        }
+        if (CodePoints.isLongerThan(text, from, to, maxLength)) {
+            return TOO_LONG;
+        }
+        return fragment ? PointerScanner.scanFragment(text, from, to) : PointerScanner.scanText(text, from, to);
+    }
+
+    private RuntimeException refusal(CharSequence text, int from, int to, long judged) {
+        if (judged == TOO_LONG) {
+            return readRefusal.length(text, from, to, Constraint.MAX_LENGTH, maxLength);
+        }
+        if (judged == TOO_SHORT) {
+            return readRefusal.length(text, from, to, Constraint.MIN_LENGTH, minLength);
+        }
+        return readRefusal.syntax(text, from, to, PointerScanner.reason(judged), PointerScanner.index(judged));
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T fold(CharSequence text, int from, int to, int count, JsonPointerValue<T> value, T start) {
+        if (value == JsonPointerValue.pointer()) {
+            return (T) build(text, from, to, count, (JsonPointer) start);
+        }
+        T result = start;
+        int at = from;
+        while (at < to) {
+            int first = at + PointerScanner.separator(text, at, fragment);
+            long next = fragment ? PointerScanner.nextFragment(text, first, to)
+                    : PointerScanner.nextText(text, first, to);
+            at = (int) next;
+            if ((next & PointerScanner.DECODE) == 0) {
+                result = value.token(result, text, first, at);
+            } else {
+                String token = fragment ? PointerScanner.decodeFragment(text, first, at)
+                        : PointerScanner.decodeText(text, first, at);
+                result = value.token(result, token, 0, token.length());
+            }
+        }
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T fold(byte[] text, int from, int to, int count, JsonPointerValue<T> value, T start) {
+        if (value == JsonPointerValue.pointer()) {
+            return (T) build(text, from, to, count, (JsonPointer) start);
+        }
+        T result = start;
+        // A token in place is handed as a view of the octets, made once for the read and only where one is.
+        Octets view = null;
+        int at = from;
+        while (at < to) {
+            int first = at + PointerScanner.separator(text, at, fragment);
+            long next = fragment ? PointerScanner.nextFragment(text, first, to)
+                    : PointerScanner.nextText(text, first, to);
+            at = (int) next;
+            if ((next & PointerScanner.DECODE) == 0) {
+                if (view == null) {
+                    view = new Octets(text);
+                }
+                result = value.token(result, view, first, at);
+            } else {
+                String token = fragment ? PointerScanner.decodeFragment(text, first, at)
+                        : PointerScanner.decodeText(text, first, at);
+                result = value.token(result, token, 0, token.length());
+            }
+        }
+        return result;
+    }
+
+    private JsonPointer build(CharSequence text, int from, int to, int count, JsonPointer start) {
+        if (count == 0) {
+            return start;
+        }
+        JsonPointer base = start == null ? JsonPointer.EMPTY : start;
+        return fragment ? buildFragment(text, from, to, count, base) : buildText(text, from, to, count, base);
+    }
+
+    private JsonPointer build(byte[] text, int from, int to, int count, JsonPointer start) {
+        if (count == 0) {
+            return start;
+        }
+        JsonPointer base = start == null ? JsonPointer.EMPTY : start;
+        return fragment ? buildFragment(text, from, to, count, base) : buildText(text, from, to, count, base);
+    }
+
+    private static String[] extend(JsonPointer base, int count) {
+        String[] tokens = new String[base.tokens.length + count];
+        System.arraycopy(base.tokens, 0, tokens, 0, base.tokens.length);
+        return tokens;
+    }
+
+    /** A judged text's pointer; a whole {@code String} is held as its text, which a pointer has one of. */
+    private static JsonPointer buildText(CharSequence text, int from, int to, int count, JsonPointer base) {
+        String[] tokens = extend(base, count);
+        int at = from;
+        for (int k = base.tokens.length; k < tokens.length; k++) {
+            int start = at + 1;
+            long next = PointerScanner.nextText(text, start, to);
+            at = (int) next;
+            tokens[k] = (next & PointerScanner.DECODE) == 0 ? text.subSequence(start, at).toString()
+                    : PointerScanner.decodeText(text, start, at);
+        }
+        return new JsonPointer(tokens, base.tokens.length == 0 && text instanceof String whole && from == 0
+                && to == whole.length() ? whole : null);
+    }
+
+    private static JsonPointer buildText(byte[] text, int from, int to, int count, JsonPointer base) {
+        String[] tokens = extend(base, count);
+        int at = from;
+        for (int k = base.tokens.length; k < tokens.length; k++) {
+            int start = at + 1;
+            long next = PointerScanner.nextText(text, start, to);
+            at = (int) next;
+            tokens[k] = (next & PointerScanner.DECODE) == 0
+                    ? new String(text, start, at - start, StandardCharsets.ISO_8859_1)
+                    : PointerScanner.decodeText(text, start, at);
+        }
+        return new JsonPointer(tokens, null);
+    }
+
+    private static JsonPointer buildFragment(Object text, int from, int to, int count, JsonPointer base) {
+        String[] tokens = extend(base, count);
+        int at = from;
+        for (int k = base.tokens.length; k < tokens.length; k++) {
+            int start = at + PointerScanner.separator(text, at, true);
+            long next = PointerScanner.nextFragment(text, start, to);
+            at = (int) next;
+            if ((next & PointerScanner.DECODE) != 0) {
+                tokens[k] = PointerScanner.decodeFragment(text, start, at);
+            } else if (text instanceof byte[] octets) {
+                tokens[k] = new String(octets, start, at - start, StandardCharsets.ISO_8859_1);
+            } else {
+                tokens[k] = ((CharSequence) text).subSequence(start, at).toString();
+            }
+        }
+        return new JsonPointer(tokens, null);
+    }
+
+    /**
+     * The options of a {@link JsonPointerFormat} and its refusals, each the form's default or the library's until
+     * given; an option given twice is the second. {@link #build()} judges them together, so they may be given in any
+     * order.
+     */
+    public static final class Builder {
+
+        private Form form = Form.TEXT;
+        private int minLength;
+        private int maxLength;
+        private boolean maxLengthGiven;
+        private ReadRefusal readRefusal = ReadRefusal.throwing();
+        private WriteRefusal writeRefusal = WriteRefusal.throwing();
+
+        private Builder() {
+        }
+
+        /** The form read and written: {@link Form#TEXT} unless it is given. */
+        public Builder form(Form form) {
+            this.form = Objects.requireNonNull(form, "form");
+            return this;
+        }
+
+        /**
+         * The greatest length of a text, in code points: 1,024 unless it is given and 8,192 at most in the text form,
+         * and 8,192 and 65,536 in the fragment form. At 0 the format takes the empty text alone.
+         */
+        public Builder maxLength(int maxLength) {
+            this.maxLength = maxLength;
+            maxLengthGiven = true;
+            return this;
+        }
+
+        /** The least length of a text, in code points: 0 unless it is given, which is none. */
+        public Builder minLength(int minLength) {
+            this.minLength = minLength;
+            return this;
+        }
+
+        /** What a read throws in place of a value it refuses: {@link ReadRefusal#throwing()} until given. */
+        public Builder readRefusal(ReadRefusal refusal) {
+            readRefusal = Objects.requireNonNull(refusal, "refusal");
+            return this;
+        }
+
+        /** What a write throws in place of a text it refuses: {@link WriteRefusal#throwing()} until given. */
+        public Builder writeRefusal(WriteRefusal refusal) {
+            writeRefusal = Objects.requireNonNull(refusal, "refusal");
+            return this;
+        }
+
+        /**
+         * The format of these options and refusals.
+         *
+         * @throws IllegalArgumentException if either length is negative, {@code maxLength} is greater than its upper
+         *         bound, or {@code minLength} is greater than {@code maxLength}, given or by default
+         */
+        public JsonPointerFormat build() {
+            int defaultLength = form == Form.FRAGMENT ? DEFAULT_FRAGMENT_LENGTH : DEFAULT_TEXT_LENGTH;
+            int upperBound = UPPER_BOUND * defaultLength;
+            int max = maxLengthGiven ? maxLength : defaultLength;
+            if (minLength < 0) {
+                throw new IllegalArgumentException("minLength is negative: " + minLength);
+            }
+            if (max < 0) {
+                throw new IllegalArgumentException("maxLength is negative: " + max);
+            }
+            if (max > upperBound) {
+                throw new IllegalArgumentException("maxLength, " + max + ", is greater than " + upperBound
+                        + ", the most it may be");
+            }
+            if (minLength > max) {
+                throw new IllegalArgumentException("minLength, " + minLength + ", is greater than maxLength, " + max);
+            }
+            return new JsonPointerFormat(this, max);
+        }
+    }
+}

@@ -16,7 +16,6 @@
 package io.ltr8.jsonpointer;
 
 import io.ltr8.unicode.units.Utf16;
-import io.ltr8.unicode.units.Utf8;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
@@ -56,15 +55,6 @@ public final class JsonPointer {
     /** 2<sup>53</sup> - 1, which every port holds exactly in its native number, JavaScript's included. */
     private static final long MAX_ARRAY_INDEX = (1L << 53) - 1;
     private static final int MAX_ARRAY_INDEX_DIGITS = 16;
-    private static final byte[] HEX = "0123456789ABCDEF".getBytes(StandardCharsets.US_ASCII);
-    /**
-     * The most octets one UTF-16 unit of a token is written in: in the text, 3 for a unit of the BMP past U+07FF, a
-     * surrogate pair's 4 being 2 a unit; in the fragment, each of those 3 percent-encoded.
-     */
-    private static final int MAX_TEXT_OCTETS = 3;
-    private static final int MAX_FRAGMENT_OCTETS = 9;
-    /** Characters unescaped from which a text's builder is sized by a count: eight times it is well within an int. */
-    private static final int LONG_TEXT = 1 << 26;
 
     final String[] tokens;
     /** The text, held from a parse of a whole {@code String} or once {@link #text()} has made it. */
@@ -73,6 +63,11 @@ public final class JsonPointer {
     JsonPointer(String[] tokens, String text) {
         this.tokens = tokens;
         this.text = text;
+    }
+
+    /** The text where this pointer holds it, and otherwise null, so that a writer need not make it. */
+    String heldText() {
+        return text;
     }
 
     /**
@@ -442,22 +437,7 @@ public final class JsonPointer {
      * {@code String}.
      */
     int textCapacity() {
-        long length = tokens.length;
-        for (String token : tokens) {
-            length += token.length();
-        }
-        if (length < LONG_TEXT) {
-            return tokens.length * 8;
-        }
-        for (String token : tokens) {
-            for (int i = 0; i < token.length(); i++) {
-                char c = PointerScanner.charAt(token, i);
-                if (c == '~' || c == '/') {
-                    length++;
-                }
-            }
-        }
-        return (int) Math.min(length, Integer.MAX_VALUE);
+        return PointerText.textCapacity(tokens);
     }
 
     /**
@@ -477,18 +457,7 @@ public final class JsonPointer {
     }
 
     private void appendText(StringBuilder destination) {
-        for (String token : tokens) {
-            destination.append('/');
-            int run = 0;
-            for (int i = 0; i < token.length(); i++) {
-                char c = PointerScanner.charAt(token, i);
-                if (c == '~' || c == '/') {
-                    destination.append(token, run, i).append('~').append(c == '~' ? '0' : '1');
-                    run = i + 1;
-                }
-            }
-            destination.append(token, run, token.length());
-        }
+        PointerText.appendText(destination, tokens);
     }
 
     /**
@@ -497,22 +466,7 @@ public final class JsonPointer {
      * @throws ArithmeticException if they are more than {@link Integer#MAX_VALUE}
      */
     public int textOctets() {
-        return Math.toIntExact(countText());
-    }
-
-    /** In a {@code long}: the tokens may share one {@code String}, so a small pointer's text may be past an int. */
-    private long countText() {
-        long octets = 0;
-        for (String token : tokens) {
-            octets += 1 + Utf8.length(token);
-            for (int i = 0; i < token.length(); i++) {
-                char c = PointerScanner.charAt(token, i);
-                if (c == '~' || c == '/') {
-                    octets++;
-                }
-            }
-        }
-        return octets;
+        return Math.toIntExact(PointerText.countText(tokens));
     }
 
     /**
@@ -525,48 +479,7 @@ public final class JsonPointer {
      * @throws NullPointerException if {@code destination} is null
      */
     public int writeText(byte[] destination, int offset) {
-        if (!roomForAny(Objects.requireNonNull(destination, "destination"), offset, MAX_TEXT_OCTETS)) {
-            Objects.checkFromIndexSize(offset, countText(), destination.length);
-        }
-        int at = offset;
-        for (String token : tokens) {
-            destination[at++] = '/';
-            for (int i = 0; i < token.length(); i++) {
-                char c = PointerScanner.charAt(token, i);
-                if (c < 0x80) {
-                    if (c == '~' || c == '/') {
-                        destination[at++] = '~';
-                        destination[at++] = (byte) (c == '~' ? '0' : '1');
-                    } else {
-                        destination[at++] = (byte) c;
-                    }
-                } else {
-                    int codePoint = c;
-                    if (Character.isHighSurrogate(c)) {
-                        codePoint = Character.toCodePoint(c, PointerScanner.charAt(token, ++i));
-                    }
-                    at = writeUtf8(codePoint, destination, at);
-                }
-            }
-        }
-        return at;
-    }
-
-    /** The code point beyond ASCII in UTF-8 at {@code at}; the index after it. */
-    private static int writeUtf8(int codePoint, byte[] destination, int at) {
-        if (codePoint < 0x800) {
-            destination[at++] = (byte) (0xC0 | codePoint >> 6);
-        } else {
-            if (codePoint < 0x10000) {
-                destination[at++] = (byte) (0xE0 | codePoint >> 12);
-            } else {
-                destination[at++] = (byte) (0xF0 | codePoint >> 18);
-                destination[at++] = (byte) (0x80 | codePoint >> 12 & 0x3F);
-            }
-            destination[at++] = (byte) (0x80 | codePoint >> 6 & 0x3F);
-        }
-        destination[at++] = (byte) (0x80 | codePoint & 0x3F);
-        return at;
+        return PointerText.writeText(tokens, Objects.requireNonNull(destination, "destination"), offset);
     }
 
     /**
@@ -579,7 +492,7 @@ public final class JsonPointer {
      */
     public String fragment() {
         byte[] octets = new byte[fragmentOctets()];
-        encodeFragment(octets, 0);
+        PointerText.encodeFragment(tokens, octets, 0);
         return new String(octets, StandardCharsets.ISO_8859_1);
     }
 
@@ -589,28 +502,7 @@ public final class JsonPointer {
      * @throws ArithmeticException if they are more than {@link Integer#MAX_VALUE}
      */
     public int fragmentOctets() {
-        return Math.toIntExact(countFragment());
-    }
-
-    private long countFragment() {
-        long octets = 0;
-        for (String token : tokens) {
-            octets++;
-            for (int i = 0; i < token.length(); i++) {
-                char c = PointerScanner.charAt(token, i);
-                if (c < 0x80) {
-                    octets += c == '~' || c == '/' ? 2 : PointerScanner.admitted(c) ? 1 : 3;
-                } else if (c < 0x800) {
-                    octets += 6;
-                } else if (Character.isHighSurrogate(c)) {
-                    octets += 12;
-                    i++;
-                } else {
-                    octets += 9;
-                }
-            }
-        }
-        return octets;
+        return Math.toIntExact(PointerText.countFragment(tokens));
     }
 
     /**
@@ -623,80 +515,7 @@ public final class JsonPointer {
      * @throws NullPointerException if {@code destination} is null
      */
     public int writeFragment(byte[] destination, int offset) {
-        if (!roomForAny(Objects.requireNonNull(destination, "destination"), offset, MAX_FRAGMENT_OCTETS)) {
-            Objects.checkFromIndexSize(offset, countFragment(), destination.length);
-        }
-        return encodeFragment(destination, offset);
-    }
-
-    private int encodeFragment(byte[] destination, int offset) {
-        int at = offset;
-        for (String token : tokens) {
-            destination[at++] = '/';
-            for (int i = 0; i < token.length(); i++) {
-                char c = PointerScanner.charAt(token, i);
-                if (c < 0x80) {
-                    if (c == '~' || c == '/') {
-                        destination[at++] = '~';
-                        destination[at++] = (byte) (c == '~' ? '0' : '1');
-                    } else if (PointerScanner.admitted(c)) {
-                        destination[at++] = (byte) c;
-                    } else {
-                        at = writePercent(c, destination, at);
-                    }
-                } else {
-                    int codePoint = c;
-                    if (Character.isHighSurrogate(c)) {
-                        codePoint = Character.toCodePoint(c, PointerScanner.charAt(token, ++i));
-                    }
-                    at = writePercentUtf8(codePoint, destination, at);
-                }
-            }
-        }
-        return at;
-    }
-
-    /** {@link #writeUtf8}'s octets, each percent-encoded. */
-    private static int writePercentUtf8(int codePoint, byte[] destination, int at) {
-        if (codePoint < 0x800) {
-            at = writePercent(0xC0 | codePoint >> 6, destination, at);
-        } else {
-            if (codePoint < 0x10000) {
-                at = writePercent(0xE0 | codePoint >> 12, destination, at);
-            } else {
-                at = writePercent(0xF0 | codePoint >> 18, destination, at);
-                at = writePercent(0x80 | codePoint >> 12 & 0x3F, destination, at);
-            }
-            at = writePercent(0x80 | codePoint >> 6 & 0x3F, destination, at);
-        }
-        return writePercent(0x80 | codePoint & 0x3F, destination, at);
-    }
-
-    /**
-     * Whether {@code destination} has room from {@code offset} for any text of these tokens' lengths, at
-     * {@code perUnit} octets for each UTF-16 unit, so that a writer counts its octets only where it may not.
-     */
-    private boolean roomForAny(byte[] destination, int offset, int perUnit) {
-        if (offset < 0 || offset > destination.length) {
-            return false;
-        }
-        // Taken from the room and left once there is none: the sum over every token may be past a long, and one token's
-        // octets alone past an int.
-        long room = destination.length - offset;
-        for (String token : tokens) {
-            room -= 1 + (long) perUnit * token.length();
-            if (room < 0) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static int writePercent(int octet, byte[] destination, int at) {
-        destination[at] = '%';
-        destination[at + 1] = HEX[octet >> 4];
-        destination[at + 2] = HEX[octet & 0xF];
-        return at + 3;
+        return PointerText.writeFragment(tokens, Objects.requireNonNull(destination, "destination"), offset);
     }
 
     /** Equal where {@code other} is a pointer of the same tokens in the same order. */

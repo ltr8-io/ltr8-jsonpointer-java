@@ -3,6 +3,18 @@
 What each version of `ltr8-jsonpointer` changed. Its `MAJOR.MINOR` is the project's, the same in every
 port; its patch is this port's own.
 
+## Unreleased
+
+An experiment for ltr8-io/ltr8-io-standards#99, not for release.
+
+- `JsonPointerFormat`, beside the parsers: one immutable object that reads a pointer and writes it, made by
+  `JsonPointerFormat.builder()` with `form`, `minLength`, `maxLength`, `readRefusal` and `writeRefusal`.
+  `JsonPointerFormat.STANDARD` and `JsonPointerFormat.FRAGMENT` are the two forms of no other option. Its reads are
+  `readJsonPointer`, `readString` and `readValue`, with a `tryRead` beside each and `isValid`; its writes are of a
+  `JsonPointer`, a caller's tokens and a `String` into a `StringBuilder`, and of a `JsonPointer` into a `byte[]`, each
+  held to the format's options, with `violation` to ask first.
+- `ReadRefusal` and `WriteRefusal`, whose methods answer the exception a refused read or write throws.
+
 ## 1.0.0 - 2026-12-17
 
 The first release. It reads and writes the JSON Pointers of RFC 6901, as a pointer's text and as a URI fragment

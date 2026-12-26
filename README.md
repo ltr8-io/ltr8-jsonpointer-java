@@ -276,6 +276,44 @@ directly, and from a start value of its own the pointer of the start's tokens an
 the empty pointer to its first token, and, as with every value function, the answer for the empty text. Given with a
 refusal of the caller's, it reads a `JsonPointer` without throwing.
 
+## The format
+
+`JsonPointerFormat` reads a pointer and writes it back, under one set of options: one object for both ways, made by
+`JsonPointerFormat.builder()…build()`, immutable, and not generic in what it reads. It stands beside the parsers,
+which are unchanged, for a caller to try.
+
+```java
+JsonPointerFormat format = JsonPointerFormat.builder().maxLength(4_096).build();
+JsonPointer pointer = format.readJsonPointer("/a~1b/0");                // JsonPointerSyntaxException if not
+String asGiven = JsonPointerFormat.FRAGMENT.readString("/%61");         // "/%61": judged, and kept as given
+Object found = format.readValue("/foo/1", document, step);              // a fold, given at the read
+StringBuilder out = new StringBuilder();
+format.write(out, pointer);                                             // "/a~1b/0"
+JsonPointerFormat.FRAGMENT.write(out, JsonPointer.of("a b"));           // "/a%20b"
+format.write(out, List.of("x", "y"));                                   // a caller's tokens: "/x/y"
+int end = format.write(bytes, at, pointer);                             // its UTF-8 at `at`
+```
+
+- **The form** is an option, `form(Form.TEXT)`, the default, or `form(Form.FRAGMENT)`: one value written two ways.
+  `JsonPointerFormat.STANDARD` is the text form of no option set, and `JsonPointerFormat.FRAGMENT` the fragment form.
+  The other options are `minLength` and `maxLength`, whose default and greatest figures are the form's, as
+  [above](#the-bound-on-a-texts-length). `form()`, `minLength()` and `maxLength()` read them back.
+- **The reads** are each of a `CharSequence`, a range of one, and a range of a `byte[]`: `readJsonPointer`;
+  `readString`, the text as it was given, judged by every option; and `readValue(text, value)` and
+  `readValue(text, start, value)`, a `JsonPointerValue` given at the read, called once the whole text is judged and
+  never for a text refused. `tryRead…` beside each answers empty in place of refusing, and `isValid` a boolean; neither
+  calls the refusal or makes an exception.
+- **The refusals** are on the builder: `readRefusal(ReadRefusal)` and `writeRefusal(WriteRefusal)`. Each method answers
+  the exception to throw, and never a value; by default the library's own, `JsonPointerSyntaxException` and
+  `JsonPointerConstraintException`.
+- **A write** appends the text that the same format reads back as the same pointer, and refuses where that read would
+  refuse it: for a pointer, only for its length, so a pointer whose text is longer than the format's `maxLength`, or
+  shorter than its `minLength`, is refused, and nothing is appended. `violation(pointer)` says which, with no text
+  made. The text form writes a pointer's one text; the fragment form the spelling with the fewest percent-encodings, in
+  upper case. `write(StringBuilder, String)` judges the text as `readString` does and appends it as given.
+  `write(StringBuilder, List)` writes a caller's tokens, decoded, as a `JsonPointerValue` is handed them, and refuses a
+  token holding a lone surrogate with an `IllegalArgumentException`, as `JsonPointer.of` does.
+
 ## What a parse allocates
 
 Bytes allocated per call, for `/foo/0`, refused as `/foo/~2`. **Beyond the value** is what a successful call
@@ -334,6 +372,10 @@ the same on every run; compiled code only allocates less, because C2's escape an
 `Optional` a `tryParse` returns, at some call sites and not at others. So each figure is the most a call allocates. On
 JDK 26 and later the JDK's decoder, through which a token read from octets or from a fragment's percent-encoding is
 made, allocates a `String` of its own and drops it, 24 bytes a token; the figures count it as the value's.
+
+A format's reads allocate what the parser's of the same kind do, and its writes into a `byte[]` or a
+`StringBuilder` with room nothing; a write of a caller's tokens copies their list to an array, 48 bytes for three.
+`FormatParseAllocationTest` holds them.
 
 `JsonPointerParseAllocationTest` holds every figure as a ceiling, and a figure of zero to zero: a call fails it only by
 allocating more, since a figure guards against a regression and a JDK that allocates less has made none.

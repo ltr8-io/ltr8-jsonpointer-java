@@ -1,0 +1,427 @@
+/*
+ * Copyright (c) 2026, Litterat Pty Ltd. All Rights Reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.ltr8.jsonpointer;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
+import io.ltr8.jsonpointer.JsonPointerFormat.Form;
+import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import java.util.Random;
+import org.junit.jupiter.api.Test;
+
+/** A {@link JsonPointerFormat}'s reads and writes, under several sets of options, against each other. */
+class FormatTest {
+
+    private static final int CASES = 5_000;
+
+    /** Formats of each form, of the default bounds, of tight ones that refuse many a pointer, and of the widest. */
+    private static final List<JsonPointerFormat> FORMATS = List.of(JsonPointerFormat.STANDARD,
+            JsonPointerFormat.FRAGMENT, JsonPointerFormat.builder().maxLength(12).build(),
+            JsonPointerFormat.builder().minLength(6).maxLength(30).build(),
+            JsonPointerFormat.builder().form(Form.FRAGMENT).minLength(9).maxLength(40).build(),
+            JsonPointerFormat.builder().maxLength(8_192).build(),
+            JsonPointerFormat.builder().form(Form.FRAGMENT).maxLength(0).build());
+
+    /** The exception a test's refusal answers, holding what it was told. */
+    static final class Answered extends RuntimeException {
+
+        final Object[] told;
+
+        Answered(Object... told) {
+            super(null, null, false, false);
+            this.told = told;
+        }
+    }
+
+    private static final ReadRefusal TOLD_READ = new ReadRefusal() {
+
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            return new Answered(text.toString(), from, to, reason, index);
+        }
+
+        @Override
+        public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+            return new Answered(text.toString(), from, to, constraint, bound);
+        }
+    };
+
+    private static final WriteRefusal TOLD_WRITE = new WriteRefusal() {
+
+        @Override
+        public RuntimeException syntax(CharSequence text, Reason reason, int index) {
+            return new Answered(text.toString(), reason, index);
+        }
+
+        @Override
+        public RuntimeException length(Constraint constraint, int bound) {
+            return new Answered(constraint, bound);
+        }
+    };
+
+    private static List<String> tokens(Random random) {
+        List<String> tokens = new ArrayList<>();
+        for (int count = random.nextInt(5); count > 0; count--) {
+            tokens.add(RoundTripFuzzTest.token(random));
+        }
+        return tokens;
+    }
+
+    /** The text {@code pointer} has in {@code format}'s form, whatever its length. */
+    private static String text(JsonPointerFormat format, JsonPointer pointer) {
+        return format.form() == Form.FRAGMENT ? pointer.fragment() : pointer.text();
+    }
+
+    /**
+     * Every write is the text a read of the same format gives back as the same pointer, or refused where that read
+     * refuses the text, for the same constraint and bound, and then appends and writes nothing.
+     */
+    @Test
+    void aWriteIsReadBackOrRefusedAsTheReadRefusesItsText() {
+        Random random = new Random(6901);
+        for (int i = 0; i < CASES; i++) {
+            JsonPointer pointer = JsonPointer.of(tokens(random));
+            for (JsonPointerFormat format : FORMATS) {
+                String text = text(format, pointer);
+                byte[] octets = text.getBytes(StandardCharsets.UTF_8);
+                StringBuilder sink = new StringBuilder("x");
+                byte[] into = new byte[octets.length + 2];
+                Optional<Constraint> violation = format.violation(pointer);
+                assertEquals(violation, format.violation(pointer.tokens()), text);
+                if (format.isValid(text)) {
+                    assertEquals(Optional.empty(), violation, text);
+                    format.write(sink, pointer);
+                    assertEquals("x" + text, sink.toString());
+                    assertEquals(pointer, format.readJsonPointer(sink, 1, sink.length()), text);
+                    sink.setLength(1);
+                    format.write(sink, pointer.tokens());
+                    assertEquals("x" + text, sink.toString());
+                    sink.setLength(1);
+                    format.write(sink, text);
+                    assertEquals("x" + text, sink.toString());
+                    assertEquals(1 + octets.length, format.write(into, 1, pointer));
+                    assertArrayEquals(octets, Arrays.copyOfRange(into, 1, 1 + octets.length), text);
+                    assertEquals(pointer, format.readJsonPointer(into, 1, 1 + octets.length), text);
+                    assertSame(text, format.readString(text));
+                } else {
+                    JsonPointerConstraintException read = assertThrows(JsonPointerConstraintException.class,
+                            () -> format.readJsonPointer(text), text);
+                    assertEquals(Optional.of(read.constraint()), violation, text);
+                    for (Runnable write : List.<Runnable>of(() -> format.write(sink, pointer),
+                            () -> format.write(sink, pointer.tokens()), () -> format.write(sink, text),
+                            () -> format.write(into, 1, pointer))) {
+                        JsonPointerConstraintException refused = assertThrows(JsonPointerConstraintException.class,
+                                write::run, text);
+                        assertEquals(read.constraint(), refused.constraint());
+                        assertEquals(read.bound(), refused.bound());
+                    }
+                    assertEquals("x", sink.toString(), "a refused write appends nothing");
+                    assertArrayEquals(new byte[into.length], into, "a refused write writes nothing");
+                }
+            }
+        }
+    }
+
+    /** A pointer has one text, so the text form writes what it reads; a fragment is written in its fewest encodings. */
+    @Test
+    void theFragmentIsWrittenInItsFewestEncodingsInUpperCaseAndTheTextAsItIs() {
+        JsonPointer read = JsonPointerFormat.FRAGMENT.readJsonPointer("/%61%7e01b/c%2fd/%c3%a9");
+        assertEquals(JsonPointer.of("a~1b", "c", "d", "é"), read);
+        StringBuilder sink = new StringBuilder();
+        JsonPointerFormat.FRAGMENT.write(sink, JsonPointer.of("a b", "~/", "é", "\uD83D\uDE00", "%"));
+        assertEquals("/a%20b/~0~1/%C3%A9/%F0%9F%98%80/%25", sink.toString());
+        sink.setLength(0);
+        JsonPointerFormat.FRAGMENT.write(sink, read);
+        assertEquals(read, JsonPointerFormat.FRAGMENT.readJsonPointer(sink));
+        sink.setLength(0);
+        JsonPointerFormat.STANDARD.write(sink, JsonPointer.of("a/b", "m~n", ""));
+        assertEquals("/a~1b/m~0n/", sink.toString());
+    }
+
+    /** A {@code String} is kept as given: every option judges it, its spelling is its own, and its write appends it. */
+    @Test
+    void theTextAsGivenIsJudgedByEveryOptionAndKept() {
+        JsonPointerFormat tight = JsonPointerFormat.builder().form(Form.FRAGMENT).maxLength(10).readRefusal(TOLD_READ)
+                .writeRefusal(TOLD_WRITE).build();
+        assertEquals("/%61%7e%30", tight.readString("/%61%7e%30"));
+        assertEquals("/%61", tight.readString("x/%61y", 1, 5));
+        assertEquals("/%61", tight.readString("x/%61y".getBytes(StandardCharsets.US_ASCII), 1, 5));
+        assertEquals("/é", JsonPointerFormat.STANDARD.readString("/é".getBytes(StandardCharsets.UTF_8), 0, 3));
+        assertEquals(Optional.of("/a"), tight.tryReadString(new StringBuilder("/a")));
+        assertEquals(Optional.empty(), tight.tryReadString("/%6"));
+        assertEquals(Optional.empty(), tight.tryReadString("/".repeat(11)));
+        assertEquals(List.of("/%6", 0, 3, Reason.PERCENT, 1),
+                List.of(assertThrows(Answered.class, () -> tight.readString("/%6")).told));
+        StringBuilder sink = new StringBuilder("x");
+        tight.write(sink, "/%61%7e%30");
+        assertEquals("x/%61%7e%30", sink.toString());
+        assertEquals(List.of("/%6", Reason.PERCENT, 1),
+                List.of(assertThrows(Answered.class, () -> tight.write(sink, "/%6")).told));
+        assertEquals(List.of(Constraint.MAX_LENGTH, 10),
+                List.of(assertThrows(Answered.class, () -> tight.write(sink, "/".repeat(11))).told));
+        assertEquals("x/%61%7e%30", sink.toString());
+    }
+
+    /** Each refusal is given what the read or the write was, and its answer is what is thrown. */
+    @Test
+    void eachRefusalIsToldWhyAndWhereAndItsAnswerIsThrown() {
+        JsonPointerFormat format = JsonPointerFormat.builder().minLength(2).maxLength(6).readRefusal(TOLD_READ)
+                .writeRefusal(TOLD_WRITE).build();
+        String buffer = "xy/a/~2z";
+        byte[] octets = buffer.getBytes(StandardCharsets.US_ASCII);
+        List<Object> syntax = List.of(buffer, 2, 7, Reason.ESCAPE, 5);
+        assertEquals(syntax, List.of(assertThrows(Answered.class, () -> format.readJsonPointer(buffer, 2, 7)).told));
+        assertEquals(syntax, List.of(assertThrows(Answered.class, () -> format.readJsonPointer(octets, 2, 7)).told));
+        assertEquals(syntax, List.of(assertThrows(Answered.class,
+                () -> format.readValue(buffer, 2, 7, JsonPointerValue.pointer())).told));
+        assertEquals(syntax, List.of(assertThrows(Answered.class,
+                () -> format.readValue(octets, 2, 7, JsonPointer.EMPTY, JsonPointerValue.pointer())).told));
+        assertEquals(syntax, List.of(assertThrows(Answered.class, () -> format.readString(octets, 2, 7)).told));
+        assertEquals(List.of(buffer, 2, 3, Constraint.MIN_LENGTH, 2),
+                List.of(assertThrows(Answered.class, () -> format.readJsonPointer(buffer, 2, 3)).told));
+        assertEquals(List.of("/abcdefg", 0, 8, Constraint.MAX_LENGTH, 6),
+                List.of(assertThrows(Answered.class, () -> format.readJsonPointer("/abcdefg")).told));
+        assertEquals(List.of(Constraint.MAX_LENGTH, 6), List.of(assertThrows(Answered.class,
+                () -> format.write(new StringBuilder(), JsonPointer.of("abcdef"))).told));
+        assertEquals(List.of(Constraint.MIN_LENGTH, 2), List.of(assertThrows(Answered.class,
+                () -> format.write(new byte[8], 0, JsonPointer.EMPTY)).told));
+        assertEquals(List.of(Constraint.MIN_LENGTH, 2), List.of(assertThrows(Answered.class,
+                () -> format.write(new StringBuilder(), List.of())).told));
+        assertEquals(List.of("ab", Reason.START, 0), List.of(assertThrows(Answered.class,
+                () -> format.write(new StringBuilder(), "ab")).told));
+    }
+
+    /** No try read and no check calls the refusal, which here would fail the test. */
+    @Test
+    void neitherATryReadNorTheCheckCallsTheRefusal() {
+        ReadRefusal never = new ReadRefusal() {
+
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+                throw new AssertionError("syntax is called");
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+                throw new AssertionError("length is called");
+            }
+        };
+        JsonPointerFormat format = JsonPointerFormat.builder().maxLength(8).readRefusal(never).build();
+        byte[] octets = "x/a/~2/b".getBytes(StandardCharsets.US_ASCII);
+        for (String text : List.of("/a/~2", "/abcdefgh", "a", "/\uD800")) {
+            assertFalse(format.isValid(text));
+            assertEquals(Optional.empty(), format.tryReadJsonPointer(text));
+            assertEquals(Optional.empty(), format.tryReadString(text));
+            assertEquals(Optional.empty(), format.tryReadValue(text, JsonPointerValue.pointer()));
+            assertEquals(Optional.empty(), format.tryReadValue(text, JsonPointer.EMPTY, JsonPointerValue.pointer()));
+        }
+        assertFalse(format.isValid(octets, 1, 6));
+        assertEquals(Optional.empty(), format.tryReadJsonPointer(octets, 1, 6));
+        assertEquals(Optional.of(JsonPointer.of("a")), format.tryReadJsonPointer(octets, 1, 3));
+        assertEquals(Optional.of(JsonPointer.of("a")), format.tryReadValue(octets, 1, 3, JsonPointerValue.pointer()));
+        assertTrue(format.isValid("x/a", 1, 3));
+    }
+
+    /** The value function is given at the read: called once, after the whole text is judged, never for one refused. */
+    @Test
+    void theValueFunctionIsGivenAtTheReadAndCalledOnlyForATextAdmitted() {
+        int[] calls = new int[2];
+        JsonPointerValue<String> join = new JsonPointerValue<>() {
+
+            @Override
+            public String start() {
+                calls[0]++;
+                return ">";
+            }
+
+            @Override
+            public String token(String value, CharSequence token, int from, int to) {
+                calls[1]++;
+                return value + "[" + token.subSequence(from, to) + "]";
+            }
+        };
+        JsonPointerFormat format = JsonPointerFormat.STANDARD;
+        assertEquals(">[a][b/c][]", format.readValue("/a/b~1c/", join));
+        assertEquals(List.of(1, 3), List.of(calls[0], calls[1]));
+        assertEquals("<[a]", format.readValue("/a", "<", join));
+        assertEquals("<", format.readValue("", "<", join));
+        assertNull(format.readValue("", null, join));
+        assertEquals(">", format.readValue("", join));
+        assertEquals(">[é]", format.readValue("/é".getBytes(StandardCharsets.UTF_8), 0, 3, join));
+        assertEquals("<[é]", format.readValue("x/éy".getBytes(StandardCharsets.UTF_8), 1, 4, "<", join));
+        assertEquals(">[c d]", JsonPointerFormat.FRAGMENT.readValue("/c%20d", join));
+        assertEquals(Optional.of("<[a]"), format.tryReadValue("x/a", 1, 3, "<", join));
+        assertEquals(List.of(4, 8), List.of(calls[0], calls[1]));
+        assertThrows(JsonPointerSyntaxException.class, () -> format.readValue("/a/~2", join));
+        assertThrows(JsonPointerSyntaxException.class, () -> format.readValue("/a/~2", "<", join));
+        assertEquals(Optional.empty(), format.tryReadValue("/a/~2", join));
+        assertEquals(List.of(4, 8), List.of(calls[0], calls[1]), "a refused text calls neither function");
+        JsonPointerValue<Object> toNull = JsonPointerValue.of(() -> "start", (value, token, from, to) -> null);
+        assertNull(format.readValue("/a", toNull));
+        assertEquals(Optional.empty(), format.tryReadValue("/a", toNull));
+        assertEquals(Optional.of("start"), format.tryReadValue("", toNull));
+    }
+
+    /** The pointer value is built directly, and answers what a fold through its own methods answers, from each start. */
+    @Test
+    void thePointerValueAgreesWithAFoldThroughItsOwnMethods() {
+        JsonPointerValue<JsonPointer> p = JsonPointerValue.pointer();
+        JsonPointerValue<JsonPointer> folded = JsonPointerValue.of(p::start, p::token);
+        List<JsonPointer> starts = new ArrayList<>(List.of(JsonPointer.EMPTY, JsonPointer.of("x", "y")));
+        starts.add(null);
+        for (JsonPointerFormat format : List.of(JsonPointerFormat.STANDARD, JsonPointerFormat.FRAGMENT)) {
+            for (String text : List.of("", "/a", "/a~1b/~0", "/c%20d", "/%C3%A9/$")) {
+                if (!format.isValid(text)) {
+                    continue;
+                }
+                byte[] octets = text.getBytes(StandardCharsets.UTF_8);
+                assertEquals(format.readValue(text, folded), format.readValue(text, p), text);
+                assertEquals(format.readValue(text, folded), format.readJsonPointer(text), text);
+                assertEquals(format.readValue(octets, 0, octets.length, folded),
+                        format.readJsonPointer(octets, 0, octets.length), text);
+                for (JsonPointer start : starts) {
+                    assertEquals(format.readValue(text, start, folded), format.readValue(text, start, p), text);
+                    assertEquals(format.readValue(octets, 0, octets.length, start, folded),
+                            format.readValue(octets, 0, octets.length, start, p), text);
+                }
+            }
+        }
+        JsonPointer base = JsonPointer.of("a", "b");
+        assertEquals("/a/b/c~1d/", JsonPointerFormat.STANDARD.readValue("/c~1d/", base, p).text());
+        assertSame(base, JsonPointerFormat.STANDARD.readValue("", base, p));
+    }
+
+    /** The tokens written by parts are a caller's to give, and are checked as {@code JsonPointer.of} checks them. */
+    @Test
+    void aWriteByTokensTakesWhatAReadHandsAValueFunctionAndNoMore() {
+        StringBuilder sink = new StringBuilder();
+        JsonPointerFormat.STANDARD.write(sink, List.of(new StringBuilder("a/b"), "~", ""));
+        assertEquals("/a~1b/~0/", sink.toString());
+        assertEquals("a token holds a lone surrogate at index 1", assertThrows(IllegalArgumentException.class,
+                () -> JsonPointerFormat.STANDARD.write(sink, List.of("a", "x\uD800"))).getMessage());
+        assertThrows(IllegalArgumentException.class, () -> JsonPointerFormat.FRAGMENT.violation(List.of("\uDC00")));
+        List<String> withNull = new ArrayList<>();
+        withNull.add(null);
+        assertEquals("token", assertThrows(NullPointerException.class,
+                () -> JsonPointerFormat.STANDARD.write(sink, withNull)).getMessage());
+        assertEquals("/a~1b/~0/", sink.toString());
+    }
+
+    @Test
+    void theBuilderHasTheFormsBoundsAndRefusesWhatNoFormatHas() {
+        assertEquals(List.of(Form.TEXT, 0, 1_024), List.of(JsonPointerFormat.STANDARD.form(),
+                JsonPointerFormat.STANDARD.minLength(), JsonPointerFormat.STANDARD.maxLength()));
+        assertEquals(List.of(Form.FRAGMENT, 0, 8_192), List.of(JsonPointerFormat.FRAGMENT.form(),
+                JsonPointerFormat.FRAGMENT.minLength(), JsonPointerFormat.FRAGMENT.maxLength()));
+        JsonPointerFormat.Builder builder = JsonPointerFormat.builder().maxLength(10).maxLength(20).minLength(3);
+        assertEquals(List.of(3, 20), List.of(builder.build().minLength(), builder.build().maxLength()));
+        assertEquals(8_192, JsonPointerFormat.builder().maxLength(8_192).build().maxLength());
+        assertEquals(65_536, JsonPointerFormat.builder().maxLength(65_536).form(Form.FRAGMENT).build().maxLength());
+        assertEquals("maxLength, 8193, is greater than 8192, the most it may be", assertThrows(
+                IllegalArgumentException.class, () -> JsonPointerFormat.builder().maxLength(8_193).build())
+                .getMessage());
+        assertEquals("maxLength, 65537, is greater than 65536, the most it may be", assertThrows(
+                IllegalArgumentException.class, () -> JsonPointerFormat.builder().form(Form.FRAGMENT)
+                        .maxLength(65_537).build()).getMessage());
+        assertEquals("minLength, 1025, is greater than maxLength, 1024", assertThrows(IllegalArgumentException.class,
+                () -> JsonPointerFormat.builder().minLength(1_025).build()).getMessage());
+        assertEquals("minLength is negative: -1", assertThrows(IllegalArgumentException.class,
+                () -> JsonPointerFormat.builder().minLength(-1).build()).getMessage());
+        assertEquals("maxLength is negative: -1", assertThrows(IllegalArgumentException.class,
+                () -> JsonPointerFormat.builder().maxLength(-1).build()).getMessage());
+        assertEquals("form", assertThrows(NullPointerException.class, () -> JsonPointerFormat.builder().form(null))
+                .getMessage());
+        assertEquals("refusal", assertThrows(NullPointerException.class,
+                () -> JsonPointerFormat.builder().readRefusal(null)).getMessage());
+        assertEquals("refusal", assertThrows(NullPointerException.class,
+                () -> JsonPointerFormat.builder().writeRefusal(null)).getMessage());
+    }
+
+    @Test
+    void everyMethodRefusesANullItDoesNotTake() {
+        JsonPointerFormat format = JsonPointerFormat.STANDARD;
+        assertEquals("text", assertThrows(NullPointerException.class,
+                () -> format.readJsonPointer((CharSequence) null)).getMessage());
+        assertEquals("text", assertThrows(NullPointerException.class,
+                () -> format.readString((byte[]) null, 0, 0)).getMessage());
+        assertEquals("value", assertThrows(NullPointerException.class, () -> format.readValue("/a", null))
+                .getMessage());
+        assertEquals("value", assertThrows(NullPointerException.class, () -> format.tryReadValue("/~", null))
+                .getMessage());
+        assertEquals("sink", assertThrows(NullPointerException.class, () -> format.write(null, JsonPointer.EMPTY))
+                .getMessage());
+        assertEquals("pointer", assertThrows(NullPointerException.class,
+                () -> format.write(new StringBuilder(), (JsonPointer) null)).getMessage());
+        assertEquals("text", assertThrows(NullPointerException.class,
+                () -> format.write(new StringBuilder(), (String) null)).getMessage());
+        assertEquals("tokens", assertThrows(NullPointerException.class,
+                () -> format.write(new StringBuilder(), (List<String>) null)).getMessage());
+        assertEquals("destination", assertThrows(NullPointerException.class,
+                () -> format.write(null, 0, JsonPointer.EMPTY)).getMessage());
+        assertEquals("pointer", assertThrows(NullPointerException.class, () -> format.violation((JsonPointer) null))
+                .getMessage());
+        assertThrows(IndexOutOfBoundsException.class, () -> format.readJsonPointer("/a", 1, 3));
+        assertThrows(IndexOutOfBoundsException.class, () -> format.isValid(new byte[2], -1, 1));
+    }
+
+    /** A refusal that answers null breaks its contract, and the read throws what {@code throw null} throws. */
+    @Test
+    void aRefusalThatAnswersNullIsThrownAsANullPointerException() {
+        ReadRefusal answersNull = new ReadRefusal() {
+
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+                return null;
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+                return null;
+            }
+        };
+        JsonPointerFormat format = JsonPointerFormat.builder().readRefusal(answersNull).build();
+        assertThrows(NullPointerException.class, () -> format.readJsonPointer("a"));
+    }
+
+    /** A byte destination too short is refused before anything is written, after the options are judged. */
+    @Test
+    void aByteWriteRefusesADestinationTooShortBeforeWritingAnything() {
+        JsonPointer pointer = JsonPointer.of("é", "a b");
+        byte[] text = new byte[pointer.textOctets()];
+        byte[] fragment = new byte[pointer.fragmentOctets()];
+        assertEquals(text.length, JsonPointerFormat.STANDARD.write(text, 0, pointer));
+        assertEquals("/é/a b", new String(text, StandardCharsets.UTF_8));
+        assertEquals(fragment.length, JsonPointerFormat.FRAGMENT.write(fragment, 0, pointer));
+        assertEquals("/%C3%A9/a%20b", new String(fragment, StandardCharsets.US_ASCII));
+        byte[] short1 = new byte[text.length - 1];
+        assertThrows(IndexOutOfBoundsException.class, () -> JsonPointerFormat.STANDARD.write(short1, 0, pointer));
+        assertArrayEquals(new byte[short1.length], short1);
+        assertThrows(IndexOutOfBoundsException.class, () -> JsonPointerFormat.FRAGMENT.write(fragment, 1, pointer));
+        assertThrows(IndexOutOfBoundsException.class, () -> JsonPointerFormat.STANDARD.write(text, -1, pointer));
+    }
+}
