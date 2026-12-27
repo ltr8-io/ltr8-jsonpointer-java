@@ -19,9 +19,10 @@ package io.ltr8.jsonpointer;
  * Thrown by a read of a text whose length is not one its {@link JsonPointerFormat} takes, and by a write of a text
  * that would be such, with the default refusals, and by nothing else: the text is longer than the format's
  * {@code maxLength}, which every format has, or shorter than its {@code minLength}. {@link #constraint()}
- * says which, and is the same in every port of this library, and {@link #bound()} gives that option's figure; the
- * message is for reading, and may change. Like a syntax exception, it holds nothing of the text: its message states the
- * constraint and the bound.
+ * says which, and is the same in every port of this library, {@link #bound()} gives that option's figure and
+ * {@link #count()} the text's length in code points; the message is for reading, and may change. Like a syntax
+ * exception, it holds nothing of the text: its message states the constraint and the bound, and the count is a figure
+ * of the text, no part of it.
  *
  * <p>The length is judged before anything else of the text, so a text refused for it may be no JSON Pointer. A text
  * that is none, of a length the format takes, is refused with a {@link JsonPointerSyntaxException}.
@@ -46,14 +47,16 @@ public final class JsonPointerConstraintException extends JsonPointerParserExcep
 
     private final Constraint constraint;
     private final long bound;
+    private final long count;
 
-    JsonPointerConstraintException(Constraint constraint, long bound) {
+    JsonPointerConstraintException(Constraint constraint, long bound, long count) {
         super(switch (constraint) {
             case MIN_LENGTH -> "the text is shorter than minLength, ";
             case MAX_LENGTH -> "the text is longer than maxLength, ";
         } + bound + " code points");
         this.constraint = constraint;
         this.bound = bound;
+        this.count = count;
     }
 
     /** The option that refused the text. */
@@ -67,5 +70,13 @@ public final class JsonPointerConstraintException extends JsonPointerParserExcep
      */
     public long bound() {
         return bound;
+    }
+
+    /**
+     * The length in code points of the text {@link #constraint()} held to {@link #bound()}: of the text read, or of the
+     * text a write would have written, in the format's form. Every constraint is a length, so every refusal has one.
+     */
+    public long count() {
+        return count;
     }
 }

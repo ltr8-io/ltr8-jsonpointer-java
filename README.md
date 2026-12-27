@@ -385,7 +385,8 @@ For a form that returns a `boolean`, the figure is everything it allocates. A th
 message and its stack trace, most of it the stack trace, which grows with the caller's stack: these were measured
 with the read called from a frame 103 deep.
 
-A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 2,896.
+A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 2,904: its
+exception holds the bound and the count, each a `long`.
 
 The text is read by index and never copied short of a token or a refusal, so a whole text, a range `[from, to)`, a
 `CharSequence` that is not a `String` and a range of octets cost the same on success; each is measured.

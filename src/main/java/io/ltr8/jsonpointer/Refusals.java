@@ -37,7 +37,7 @@ final class Refusals {
         @Override
         public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
                 Constraint constraint, long count, long bound) {
-            return new JsonPointerConstraintException(constraint, bound);
+            return new JsonPointerConstraintException(constraint, bound, count);
         }
     };
 
@@ -50,7 +50,7 @@ final class Refusals {
 
         @Override
         public RuntimeException length(JsonPointerFormat format, Constraint constraint, long count, long bound) {
-            return new JsonPointerConstraintException(constraint, bound);
+            return new JsonPointerConstraintException(constraint, bound, count);
         }
 
         @Override

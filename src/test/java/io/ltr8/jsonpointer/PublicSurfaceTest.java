@@ -121,7 +121,7 @@ class PublicSurfaceTest {
         assertEquals(IllegalArgumentException.class, JsonPointerParserException.class.getSuperclass());
         assertEquals(Set.of("reason()", "index()"), publicMembers(JsonPointerSyntaxException.class));
         assertEquals(JsonPointerParserException.class, JsonPointerSyntaxException.class.getSuperclass());
-        assertEquals(Set.of("constraint()", "bound()"), publicMembers(JsonPointerConstraintException.class));
+        assertEquals(Set.of("constraint()", "bound()", "count()"), publicMembers(JsonPointerConstraintException.class));
         assertEquals(JsonPointerParserException.class, JsonPointerConstraintException.class.getSuperclass());
         assertEquals(List.of(JsonPointerConstraintException.Constraint.MIN_LENGTH,
                 JsonPointerConstraintException.Constraint.MAX_LENGTH),
