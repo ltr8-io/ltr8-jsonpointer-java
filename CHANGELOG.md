@@ -5,39 +5,56 @@ port; its patch is this port's own.
 
 ## Unreleased
 
-An experiment for ltr8-io/ltr8-io-standards#99, not for release. It removes released names, which in every port would
-be a major version.
+An experiment for ltr8-io/ltr8-io-standards#99, not for release. Against 1.0.0 it removes released names, which in
+every port would be a major version.
+
+What a caller of 1.0.0 loses:
+
+- `JsonPointerParser` and `JsonPointerParser.Builder`, with the builder's `reading`, `maxLength(int)`, `minLength(int)`
+  and `build`, and the parser's `parse`, `tryParse` and `isValid`, of a text, a range and octets, and `parse` from a
+  start.
+- `JsonPointerRefusal`, with `of`, `throwing`, `SyntaxFunction` and `LengthFunction`: a refusal that answered a value
+  in place of the pointer.
+- `JsonPointer.parser()` and `fragmentParser()`; `JsonPointer`'s static `parse`, `tryParse`, `isValid`,
+  `parseFragment`, `tryParseFragment` and `isValidFragment`, of a text, a range and octets; and its
+  `writeText(StringBuilder)`, `writeText(byte[], int)` and `writeFragment(byte[], int)`.
+
+What it gains:
 
 - `JsonPointerFormat`: one immutable object that reads a pointer and writes it, made by `JsonPointerFormat.builder()`
-  with `form`, `minLength`, `maxLength`, `readRefusal` and `writeRefusal`. `JsonPointerFormat.STANDARD` and
-  `JsonPointerFormat.FRAGMENT` are the two forms of no other option. Its reads are `readJsonPointer`, `readString` and
-  `readValue`, the value function given at the read, with a `tryRead` beside each and `isValid`, each of a
-  `CharSequence`, a range of one and a range of a `byte[]`. Its writes are of a `JsonPointer`, a caller's tokens and a
-  `String` into a `StringBuilder`, and of a `JsonPointer` into a `byte[]`, each held to the format's options, with
-  `isWritable` of a pointer and of tokens to ask first, true exactly where the write would write.
-- `JsonPointerFormat.ReadRefusal` and `JsonPointerFormat.WriteRefusal`, nested in the format, whose methods answer the
-  exception a refused read or write throws, and never a value. `throwing()` of each is the default. Every method is
-  handed the format that refused, then why: the reason and index, the constraint, the count and the bound, each a
-  `long`, or the reason a value is unwritable; the count is counted only for the refusal. A read's refusal is handed
-  the very sequence the read was given, and its range. A write's are `syntax`, of a `String` alone, handed the
-  caller's text; `length`, of every write, handed no value and no text; and `unwritable`, of a caller's tokens alone,
-  handed the reason and nothing of the value. The library's exceptions keep none of what they are handed.
+  with `form`, `minLength(long)`, `maxLength(long)`, `readRefusal` and `writeRefusal`. `JsonPointerFormat.STANDARD`
+  and `JsonPointerFormat.FRAGMENT` are the two forms, `JsonPointerFormat.Form`, of no other option, and `form()`,
+  `minLength()` and `maxLength()` answer what holds, the default included. Its reads are `readJsonPointer`,
+  `readString` and `readValue`, the value function given at the read, from its start or from one given, with a
+  `tryRead` beside each and `isValid`, each of a `CharSequence`, a range of one and a range of a `byte[]`. Its writes
+  are of a `JsonPointer`, a caller's tokens and a `String` into a `StringBuilder`, and of a `JsonPointer` into a
+  `byte[]`, with `isWritable` of a text, a pointer and tokens, true exactly where the write would write.
+- `JsonPointerFormat.ReadRefusal` and `JsonPointerFormat.WriteRefusal`, whose methods answer the exception a refused
+  read or write throws, and never a value; `throwing()` of each is the default, and no method has a default. Each is
+  handed the format that refused, then why. A read's `syntax` and `length` are handed the very sequence the read was
+  given, and its range; `length` the constraint, the count of code points, counted only for the refusal, and the
+  bound. A write's `syntax`, of a `String` alone, is handed the caller's text; its `length`, of every write, no value
+  and no text; and its `unwritable`, of a caller's tokens alone, the reason and nothing of the value.
 - `JsonPointerTextException`, an `IllegalArgumentException` and no `JsonPointerParserException`, with a `reason()` of
-  its own enum, `JsonPointerTextException.Reason`, whose one member is `LONE_SURROGATE`. A write of a caller's tokens
-  throws it by default where a token holds a surrogate that is not half of a pair, which no form spells; it threw a
-  plain `IllegalArgumentException`, before the length was judged, as it still is.
-- `isWritable(CharSequence)`, which answers what `isValid` does, as the write of a `String` judges it.
-- Every figure is a `long`: the builder's `maxLength(long)` and `minLength(long)`, a format's `maxLength()` and
-  `minLength()`, which answer the bound in force, the default included, and `JsonPointerConstraintException.bound()`.
-  Each was an `int`. `build()` refuses a figure past an `int`.
-- A read answers no null. A fold whose last value is null throws a `NullPointerException` from `readValue` and from
-  `tryReadValue`, which answered null and empty for it; a read of the empty text from a null start throws the same.
-- Removed: `JsonPointerParser` and its builder, `JsonPointerRefusal`, `JsonPointer.parser()` and `fragmentParser()`,
-  `JsonPointer`'s static `parse`, `tryParse`, `isValid` and their fragment forms, and its `writeText` and
-  `writeFragment`. The README's table gives the call that replaces each.
-- A write is now held to the format's `maxLength` and `minLength`, as a read is. `text()` and `fragment()` are not.
-- The README and the Javadoc of `JsonPointer.parseFragment` said `%7E30` is the escape `~0`. It is not: it decodes to
-  `~30`, whose `~3` is no escape, and is refused. `%7E0`, `~%30` and `%7E%30` are each the escape `~0`.
+  its own enum, `JsonPointerTextException.Reason`, whose one member is `LONE_SURROGATE`: what a write of a caller's
+  tokens throws by default where a token holds a surrogate that is not half of a pair, which no form spells.
+
+What it must change:
+
+- Each removed call becomes a call on a format, and the README's table gives the one for each. A refusal of the
+  caller's answers an exception and not a value; a value in place of a refusal is a `tryRead`'s empty.
+- `JsonPointerConstraintException.bound()` is a `long`, and was an `int`. The builder's figures are a `long`, and
+  `build()` refuses one past an `int`.
+- A write is held to the format's `maxLength` and `minLength`, as a read is, so `STANDARD` refuses to write a pointer
+  of more than 1,024 code points, which `writeText` wrote. `text()` and `fragment()` are not held.
+- A fold whose last value is null throws a `NullPointerException` from `readValue` and `tryReadValue`, where 1.0.0's
+  `parse` answered null and `tryParse` empty; a read of the empty text from a null start throws the same, where
+  `parse` answered the start.
+
+`JsonPointer`'s other members, `JsonPointerValue`, `JsonPointerParserException`, `JsonPointerSyntaxException` and its
+`Reason`, and `JsonPointerConstraintException`'s `Constraint` are unchanged. The README and the Javadoc of
+`JsonPointer.parseFragment` said `%7E30` is the escape `~0`. It is not: it decodes to `~30`, whose `~3` is no escape,
+and is refused. `%7E0`, `~%30` and `%7E%30` are each the escape `~0`.
 
 ## 1.0.0 - 2026-12-17
 

@@ -75,6 +75,39 @@ final class PointerText {
         return length;
     }
 
+    /** What {@link #spelledLength} answers where a token holds a surrogate that is not half of a pair. */
+    static final long UNSPELLED = -1;
+
+    /**
+     * The length in code points of the text, or of the fragment, of {@code tokens}, counted as {@link #length} counts
+     * it but to the end, or {@link #UNSPELLED} where a token holds a surrogate that is not half of a pair, which no form
+     * spells. It reads each character of each token once, up to the first such surrogate, so that a caller's tokens are
+     * looked at and counted in one pass.
+     */
+    static long spelledLength(CharSequence[] tokens, boolean fragment) {
+        long length = 0;
+        for (CharSequence token : tokens) {
+            length++;
+            int n = token.length();
+            for (int i = 0; i < n; i++) {
+                char c = PointerScanner.charAt(token, i);
+                if (Character.isSurrogate(c)) {
+                    if (Character.isLowSurrogate(c) || i + 1 == n
+                            || !Character.isLowSurrogate(PointerScanner.charAt(token, i + 1))) {
+                        return UNSPELLED;
+                    }
+                    i++;
+                    length += fragment ? 12 : 1;
+                } else if (fragment) {
+                    length += c >= 0x800 ? 9 : c >= 0x80 ? 6 : c == '~' || c == '/' ? 2 : PointerScanner.admitted(c) ? 1 : 3;
+                } else {
+                    length += c == '~' || c == '/' ? 2 : 1;
+                }
+            }
+        }
+        return length;
+    }
+
     /**
      * The characters a text's builder makes room for. For a long text they are its own length: a builder that doubled
      * its way there could pass what a {@code String} holds where the text does not. Any other text is spared the count.

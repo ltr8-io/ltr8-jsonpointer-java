@@ -317,6 +317,117 @@ class FormatTest {
         assertEquals("x/%61%7e%30", sink.toString());
     }
 
+    /**
+     * Every count a {@code length} refusal is handed is of code points, of a text with surrogate pairs in it, whose
+     * UTF-16 units and octets are more: each read and each write, of text and of octets, short and long, in both forms.
+     */
+    @Test
+    void everyCountHandedIsOfCodePointsWhereverASurrogatePairIs() {
+        String face = "\uD83D\uDE00";
+        String pair = "/" + face + face;
+        String seven = "/" + face.repeat(6);
+        for (Form form : Form.values()) {
+            JsonPointerFormat format = JsonPointerFormat.builder().form(form).minLength(4).maxLength(6)
+                    .readRefusal(TOLD_READ).writeRefusal(TOLD_WRITE).build();
+            // The reads judge the length first, so a fragment's character it would refuse is still counted.
+            for (String text : List.of(pair, seven)) {
+                Constraint broken = text == pair ? Constraint.MIN_LENGTH : Constraint.MAX_LENGTH;
+                long count = text == pair ? 3 : 7;
+                long bound = text == pair ? 4 : 6;
+                assertEquals(List.of(text, 0, text.length(), broken, count, bound),
+                        List.of(assertThrows(Answered.class, () -> format.readJsonPointer(text)).told), form + " " + text);
+                StringBuilder ranged = new StringBuilder("x").append(text).append('y');
+                assertEquals(List.of(ranged.toString(), 1, text.length() + 1, broken, count, bound),
+                        List.of(assertThrows(Answered.class,
+                                () -> format.readString(ranged, 1, text.length() + 1)).told));
+                byte[] octets = ("x" + text + "y").getBytes(StandardCharsets.UTF_8);
+                int to = octets.length - 1;
+                assertEquals(List.of(new String(octets, StandardCharsets.ISO_8859_1), 1, to, broken, count, bound),
+                        List.of(assertThrows(Answered.class, () -> format.readJsonPointer(octets, 1, to)).told),
+                        "of octets the count is the code points they decode to");
+                assertEquals(List.of(broken, count, bound), List.of(assertThrows(Answered.class,
+                        () -> format.write(new StringBuilder(), text)).told), "a String");
+            }
+        }
+        // A pointer's text and its tokens', a pair one code point in the text form and twelve in the fragment form.
+        for (Form form : Form.values()) {
+            boolean fragment = form == Form.FRAGMENT;
+            JsonPointer one = JsonPointer.of(face);
+            JsonPointer two = JsonPointer.of(face + face);
+            long ofOne = fragment ? 13 : 2;
+            long ofTwo = fragment ? 25 : 3;
+            JsonPointerFormat shorter = JsonPointerFormat.builder().form(form).minLength(ofTwo + 1).maxLength(64)
+                    .writeRefusal(TOLD_WRITE).build();
+            JsonPointerFormat longer = JsonPointerFormat.builder().form(form).maxLength(ofOne).writeRefusal(TOLD_WRITE)
+                    .build();
+            List<Object> tooShort = List.of(Constraint.MIN_LENGTH, ofTwo, ofTwo + 1);
+            List<Object> tooLong = List.of(Constraint.MAX_LENGTH, ofTwo, ofOne);
+            for (JsonPointerFormat format : List.of(shorter, longer)) {
+                List<Object> told = format == shorter ? tooShort : tooLong;
+                assertEquals(told, List.of(assertThrows(Answered.class,
+                        () -> format.write(new StringBuilder(), two)).told), form + " pointer");
+                assertEquals(told, List.of(assertThrows(Answered.class,
+                        () -> format.write(new byte[64], 0, two)).told), form + " pointer into octets");
+                assertEquals(told, List.of(assertThrows(Answered.class,
+                        () -> format.write(new StringBuilder(), two.tokens())).told), form + " tokens");
+                assertEquals(told, List.of(assertThrows(Answered.class,
+                        () -> format.write(new StringBuilder(), List.of(new StringBuilder(face + face)))).told),
+                        form + " tokens of a sequence not a String");
+            }
+        }
+    }
+
+    /** A {@code CharSequence} that counts the characters read of it. */
+    private static final class Counted implements CharSequence {
+
+        private final String text;
+        long reads;
+
+        Counted(String text) {
+            this.text = text;
+        }
+
+        @Override
+        public int length() {
+            return text.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            reads++;
+            return text.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public String toString() {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    /**
+     * A caller's tokens are read in full to be judged, whatever the bound, since a lone surrogate is looked for in each
+     * before the length is; and once, so that the pass that looks also counts what a refusal is handed.
+     */
+    @Test
+    void aCallersTokensAreReadInFullOnceToBeJudgedWhateverTheBound() {
+        Counted token = new Counted("a".repeat(1_000_000));
+        assertFalse(JsonPointerFormat.STANDARD.isWritable(List.of(token)));
+        assertEquals(1_000_000, token.reads, "isWritable reads each character once");
+        token.reads = 0;
+        JsonPointerFormat told = JsonPointerFormat.builder().writeRefusal(TOLD_WRITE).build();
+        assertEquals(List.of(Constraint.MAX_LENGTH, 1_000_001L, 1_024L), List.of(assertThrows(Answered.class,
+                () -> told.write(new StringBuilder(), List.of(token))).told));
+        assertEquals(1_000_000, token.reads, "a refused write reads each character once, to look and to count");
+        Counted lone = new Counted("a".repeat(999) + "\uDC00" + "a".repeat(1_000));
+        assertFalse(JsonPointerFormat.STANDARD.isWritable(List.of(lone)));
+        assertEquals(1_000, lone.reads, "the look stops at the lone surrogate");
+    }
+
     /** Each refusal is given what the read or the write was, and its answer is what is thrown. */
     @Test
     void eachRefusalIsToldWhyAndWhereAndItsAnswerIsThrown() {

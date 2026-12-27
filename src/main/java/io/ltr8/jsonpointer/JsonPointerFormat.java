@@ -18,7 +18,6 @@ package io.ltr8.jsonpointer;
 import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
 import io.ltr8.unicode.units.CodePoints;
-import io.ltr8.unicode.units.Utf16;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
@@ -460,7 +459,10 @@ public final class JsonPointerFormat {
     /**
      * Appends the text of the pointer of {@code tokens}, in order, as {@link #write(StringBuilder, JsonPointer)}
      * appends a pointer's: the tokens a {@link JsonPointerValue} is handed, decoded, so that a caller's own type is
-     * written as it is read. The tokens are read once, before anything is appended.
+     * written as it is read. The tokens are read once to be judged, before anything is appended, and then to be
+     * appended. Every token is read in full to be judged, whatever the bound, since a surrogate that is not half of a
+     * pair is looked for in each before the length is: the cost of the judging is the tokens' length, not the bound's,
+     * and the one pass that looks also counts the length a refusal is handed.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers: its {@code unwritable}, by default a
      *         {@link JsonPointerTextException} of {@code LONE_SURROGATE}, where a token holds a surrogate that is not
@@ -471,12 +473,13 @@ public final class JsonPointerFormat {
     public void write(StringBuilder sink, List<? extends CharSequence> tokens) {
         Objects.requireNonNull(sink, "sink");
         CharSequence[] parts = parts(tokens);
-        if (!spelled(parts)) {
+        long length = PointerText.spelledLength(parts, fragment);
+        if (length == PointerText.UNSPELLED) {
             throw writeRefusal.unwritable(this, JsonPointerTextException.Reason.LONE_SURROGATE);
         }
-        Constraint broken = broken(parts);
+        Constraint broken = length > maxLength ? Constraint.MAX_LENGTH : length < minLength ? Constraint.MIN_LENGTH : null;
         if (broken != null) {
-            throw writeRefusal.length(this, broken, PointerText.length(parts, fragment, Long.MAX_VALUE - 1), bound(broken));
+            throw writeRefusal.length(this, broken, length, bound(broken));
         }
         if (fragment) {
             PointerText.appendFragment(sink, parts);
@@ -549,13 +552,15 @@ public final class JsonPointerFormat {
     /**
      * Whether {@link #write(StringBuilder, List)} of {@code tokens} would write them, and not refuse them: false too
      * where a token holds a surrogate that is not half of a pair, which that write refuses as unwritable. The list is
-     * copied to an array once, as the write copies it, and nothing else is allocated; no refusal is called.
+     * copied to an array once, as the write copies it, and nothing else is allocated; no refusal is called. Every token
+     * is read in full, once, whatever the bound, since the surrogate is looked for in each: the cost is the tokens'
+     * length, not the bound's.
      *
      * @throws NullPointerException if {@code tokens} or a token is null
      */
     public boolean isWritable(List<? extends CharSequence> tokens) {
-        CharSequence[] parts = parts(tokens);
-        return spelled(parts) && broken(parts) == null;
+        long length = PointerText.spelledLength(parts(tokens), fragment);
+        return length != PointerText.UNSPELLED && length >= minLength && length <= maxLength;
     }
 
     /** Refuses {@code pointer} through the write refusal, handed its text's length, where that length is refused. */
@@ -583,16 +588,6 @@ public final class JsonPointerFormat {
             Objects.requireNonNull(part, "token");
         }
         return parts;
-    }
-
-    /** Whether every token can be spelled: none holds a surrogate that is not half of a pair. */
-    private static boolean spelled(CharSequence[] parts) {
-        for (CharSequence part : parts) {
-            if (Utf16.loneSurrogateIndex(part) >= 0) {
-                return false;
-            }
-        }
-        return true;
     }
 
     // ---- The read ----
@@ -902,7 +897,8 @@ public final class JsonPointerFormat {
          *
          * @param count the length of {@code [from, to)} in code points, of octets the code points they decode to, counted
          *        only for the refusal: a read that is not refused, a {@code tryRead} and {@code isValid} count no further
-         *        than the bound
+         *        than the bound, and a read that throws counts the whole range after judging it, so that the part
+         *        the judging read is read twice
          * @param bound the bound in force that {@code constraint} names, in code points: the format's
          *        {@code maxLength()} or {@code minLength()}
          */
@@ -946,7 +942,9 @@ public final class JsonPointerFormat {
          * refuses: of a pointer, into a {@code StringBuilder} or a {@code byte[]}, of a caller's tokens, or of a
          * {@code String}. It is handed no text: a pointer's is not made for it.
          *
-         * @param count the length of the text the write would write, in code points, counted only for the refusal
+         * @param count the length of the text the write would write, in code points, counted only for the refusal:
+         *        of a pointer, after the judging, so that the part it read is read twice; of a caller's tokens, in
+         *        the one pass that judges them
          * @param bound the bound in force that {@code constraint} names, the format's {@code maxLength()} or
          *        {@code minLength()}
          */

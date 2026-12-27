@@ -116,7 +116,10 @@ A text past its bound is refused for that, whatever else is wrong with it. A cod
 octets, so a bound of n code points reads at most 2n `char`s or 4n octets: a text of more is refused with none read,
 and one of n or fewer is within the bound with none read, so the cost of the judging does not grow with the text. A
 refusal is then handed the count, the text's code points, which is counted only for it: a `tryRead` and `isValid`
-count nothing more, and a read that throws counts the text it refuses once. The
+count nothing more. A read that throws reads the text twice: up to just past the bound to judge it, and then the whole
+range from its start to count it, so the part the judging read is read again. A write of a pointer refused for its
+length does the same over the text it would write. A write of a caller's tokens reads them once, in full whatever the
+bound, since a lone surrogate is looked for in each before the length, and that pass counts as it looks. The
 refusal is a `JsonPointerConstraintException` and no `JsonPointerSyntaxException`; both are a
 `JsonPointerParserException`, an `IllegalArgumentException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or
 `MIN_LENGTH` where a caller has set a `minLength`, its `bound()` is that option's figure, in code points, and its
@@ -282,7 +285,6 @@ code points, so a `maxLength` never parts them, and the text form has one text o
 | `pointer.writeText(builder)` | `JsonPointerFormat.STANDARD.write(builder, pointer)`, which holds the format's `maxLength` |
 | `pointer.writeText(bytes, offset)` | `JsonPointerFormat.STANDARD.write(bytes, offset, pointer)` |
 | `pointer.writeFragment(bytes, offset)` | `JsonPointerFormat.FRAGMENT.write(bytes, offset, pointer)` |
-| `parser.maxLength()` and `parser.minLength()`, an `int` | `format.maxLength()` and `format.minLength()`, a `long`, the bound in force |
 | `Builder.maxLength(int)` and `minLength(int)` | `Builder.maxLength(long)` and `minLength(long)` |
 | `JsonPointerConstraintException.bound()`, an `int` | `bound()`, a `long` |
 
@@ -330,10 +332,13 @@ read, so one format and one fold serve every document:
 
 ```java
 Object missing = new Object();
-JsonPointerValue<Object> step = JsonPointerValue.of(() -> missing, (node, token, from, to) -> switch (node) {
-    case Map<?, ?> map -> map.getOrDefault(token.subSequence(from, to).toString(), missing);
+JsonPointerValue<Object> step = JsonPointerValue.of(() -> missing, (node, token, start, end) -> switch (node) {
+    case Map<?, ?> map -> {
+        String key = token.subSequence(start, end).toString();
+        yield map.containsKey(key) ? map.get(key) : missing;
+    }
     case List<?> list -> {
-        long index = JsonPointer.arrayIndex(token, from, to);
+        long index = JsonPointer.arrayIndex(token, start, end);
         yield index >= 0 && index < list.size() ? list.get((int) index) : missing;
     }
     case null, default -> missing;
