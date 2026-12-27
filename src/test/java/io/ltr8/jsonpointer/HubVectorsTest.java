@@ -108,7 +108,7 @@ class HubVectorsTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                Constraint constraint, long bound) {
+                Constraint constraint, long count, long bound) {
             return new Told(new Refused(null, 0, constraint, bound), from, to);
         }
     };
@@ -123,7 +123,7 @@ class HubVectorsTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                Constraint constraint, long bound) {
+                Constraint constraint, long count, long bound) {
             throw new AssertionError("the refusal was called");
         }
     };
@@ -672,16 +672,18 @@ class HubVectorsTest {
     /** The exception {@link #HANDED} answers, holding what the write's refusal was handed. */
     private static final class Handed extends RuntimeException {
 
-        final Object value;
+        final CharSequence text;
         final JsonPointerFormat format;
         final Constraint constraint;
+        final long count;
         final long bound;
 
-        Handed(Object value, JsonPointerFormat format, Constraint constraint, long bound) {
+        Handed(CharSequence text, JsonPointerFormat format, Constraint constraint, long count, long bound) {
             super(null, null, false, false);
-            this.value = value;
+            this.text = text;
             this.format = format;
             this.constraint = constraint;
+            this.count = count;
             this.bound = bound;
         }
     }
@@ -694,26 +696,21 @@ class HubVectorsTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long bound) {
-            return new Handed(text, format, constraint, bound);
+        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long count,
+                long bound) {
+            return new Handed(text, format, constraint, count, bound);
         }
 
         @Override
-        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint, long bound) {
-            return new Handed(pointer, format, constraint, bound);
-        }
-
-        @Override
-        public RuntimeException length(List<? extends CharSequence> tokens, JsonPointerFormat format,
-                Constraint constraint, long bound) {
-            return new Handed(tokens, format, constraint, bound);
+        public RuntimeException length(JsonPointerFormat format, Constraint constraint, long count, long bound) {
+            return new Handed(null, format, constraint, count, bound);
         }
     };
 
     /**
-     * Each refused write hands its refusal what it was asked to write, the very object, with the constraint and the
-     * bound the read of the text refuses: the pointer, into a {@code StringBuilder} and a {@code byte[]}; the pointer's
-     * tokens, by parts; and the text, as a {@code String}.
+     * Each refused write hands its refusal the format, the constraint the read of the text refuses, the count of the
+     * text's code points and the bound: nothing of the value, of the pointer into a {@code StringBuilder} and a
+     * {@code byte[]} and of the pointer's tokens, by parts; and the caller's own text, of a {@code String}.
      */
     private static void handed(JsonPointerFormat options, JsonPointer pointer, String expected, Constraint read,
             String what, List<String> differences) {
@@ -725,18 +722,17 @@ class HubVectorsTest {
         writes.put("write(byte[], int, JsonPointer)", () -> format.write(new byte[8], 0, pointer));
         writes.put("write(StringBuilder, List)", () -> format.write(new StringBuilder(), tokens));
         writes.put("write(StringBuilder, String)", () -> format.write(new StringBuilder(), expected));
-        Map<String, Object> given = Map.of("write(StringBuilder, JsonPointer)", pointer,
-                "write(byte[], int, JsonPointer)", pointer, "write(StringBuilder, List)", tokens,
-                "write(StringBuilder, String)", expected);
+        long count = expected.codePointCount(0, expected.length());
         for (Map.Entry<String, Runnable> write : writes.entrySet()) {
             try {
                 write.getValue().run();
                 differences.add(what + ": " + write.getKey() + " was not refused");
             } catch (Handed handed) {
-                if (handed.value != given.get(write.getKey()) || handed.format != format || handed.constraint != read
-                        || handed.bound != bound) {
+                Object text = write.getKey().equals("write(StringBuilder, String)") ? expected : null;
+                if (handed.text != text || handed.format != format || handed.constraint != read
+                        || handed.count != count || handed.bound != bound) {
                     differences.add(what + ": " + write.getKey() + "'s refusal was handed " + handed.constraint + " "
-                            + handed.bound + " and not what it was asked to write");
+                            + handed.count + " " + handed.bound + ", not " + read + " " + count + " " + bound);
                 }
             }
         }

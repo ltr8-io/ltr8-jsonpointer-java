@@ -29,10 +29,11 @@ package io.ltr8.jsonpointer;
 public final class JsonPointerConstraintException extends JsonPointerParserException {
 
     /**
-     * The option that refused a text for its length, which is counted in code points. A minor
-     * version may add a constraint; a caller that matches every constraint keeps a default arm. A new kind of
-     * refusal, a new subtype of {@link JsonPointerParserException}, is a change a caller sees: it breaks a switch over the
-     * kinds with no default.
+     * The option that refused a text for its length, which is counted in code points: every member is a length, and
+     * reaches a caller's refusal through {@link ReadRefusal#length} and {@link WriteRefusal#length} alone, there being
+     * no other constraint. A minor version may add a constraint; a caller that matches every constraint keeps a
+     * default arm. A new kind of refusal, a new subtype of {@link JsonPointerParserException}, is a change a caller
+     * sees: it breaks a switch over the kinds with no default.
      */
     public enum Constraint {
 

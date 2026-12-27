@@ -44,12 +44,14 @@ public interface ReadRefusal {
      * The exception for {@code [from, to)} of {@code text}, whose length {@code constraint} refuses. It is judged before
      * anything else of the text, which may be no pointer.
      *
+     * @param count the length of {@code [from, to)} in code points, of octets the code points they decode to, counted
+     *        only for the refusal: a read that is not refused, a {@code tryRead} and {@code isValid} count no further
+     *        than the bound
      * @param bound the bound in force that {@code constraint} names, in code points: the format's
-     *        {@code maxLength()} or {@code minLength()}. The length itself is not counted past the bound, so it is not
-     *        handed
+     *        {@code maxLength()} or {@code minLength()}
      */
     RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format, Constraint constraint,
-            long bound);
+            long count, long bound);
 
     /**
      * The refusal a format reads with where it is given none: a {@link JsonPointerSyntaxException} or a

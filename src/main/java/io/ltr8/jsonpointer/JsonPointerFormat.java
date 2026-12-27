@@ -54,8 +54,9 @@ import java.util.OptionalLong;
  * <p>A write appends the text that a read of this format gives back as the same pointer: in the text form the one
  * text a pointer has, and in the fragment form the spelling with the fewest percent-encodings, in upper case. It
  * refuses where that read would refuse the text, which for a pointer is only for its length, through the format's
- * {@link WriteRefusal}, handed what the write was asked to write, and the destination is then as it was. A write of a
- * {@code String} appends it as given, where a read of it would succeed.
+ * {@link WriteRefusal}, handed the format, the constraint, the count and the bound and no value, and the destination is
+ * then as it was. A write of a {@code String} appends it as given, where a read of it would succeed, and its refusal
+ * is handed the caller's own text.
  *
  * <p>So a pointer this format reads is one it writes, for every option but a bound on the text's length. The bound
  * judges the text, and a write chooses one spelling, which may be shorter than {@code minLength} though the text read
@@ -181,7 +182,7 @@ public final class JsonPointerFormat {
     public JsonPointer readJsonPointer(byte[] text, int from, int to) {
         long judged = judge(text, from, to);
         if (judged < 0) {
-            throw refusal(new Octets(text), from, to, judged);
+            throw refusal(text, from, to, judged);
         }
         return build(text, from, to, (int) judged, JsonPointer.EMPTY);
     }
@@ -243,7 +244,7 @@ public final class JsonPointerFormat {
         Objects.requireNonNull(value, "value");
         long judged = judge(text, from, to);
         if (judged < 0) {
-            throw refusal(new Octets(text), from, to, judged);
+            throw refusal(text, from, to, judged);
         }
         return answered(fold(text, from, to, (int) judged, value, value.start()));
     }
@@ -285,7 +286,7 @@ public final class JsonPointerFormat {
         Objects.requireNonNull(value, "value");
         long judged = judge(text, from, to);
         if (judged < 0) {
-            throw refusal(new Octets(text), from, to, judged);
+            throw refusal(text, from, to, judged);
         }
         return answered(fold(text, from, to, (int) judged, value, start));
     }
@@ -381,7 +382,7 @@ public final class JsonPointerFormat {
     public String readString(byte[] text, int from, int to) {
         long judged = judge(text, from, to);
         if (judged < 0) {
-            throw refusal(new Octets(text), from, to, judged);
+            throw refusal(text, from, to, judged);
         }
         return string(text, from, to);
     }
@@ -469,7 +470,7 @@ public final class JsonPointerFormat {
         CharSequence[] parts = parts(tokens);
         Constraint broken = broken(parts);
         if (broken != null) {
-            throw writeRefusal.length(tokens, this, broken, bound(broken));
+            throw writeRefusal.length(this, broken, PointerText.length(parts, fragment, Long.MAX_VALUE - 1), bound(broken));
         }
         if (fragment) {
             PointerText.appendFragment(sink, parts);
@@ -489,8 +490,10 @@ public final class JsonPointerFormat {
         Objects.requireNonNull(sink, "sink");
         long judged = judge(Objects.requireNonNull(text, "text"), 0, text.length());
         if (judged < 0) {
-            throw judged == TOO_LONG ? writeRefusal.length(text, this, Constraint.MAX_LENGTH, maxLength)
-                    : judged == TOO_SHORT ? writeRefusal.length(text, this, Constraint.MIN_LENGTH, minLength)
+            throw judged == TOO_LONG
+                    ? writeRefusal.length(text, this, Constraint.MAX_LENGTH, CodePoints.length(text), maxLength)
+                    : judged == TOO_SHORT
+                    ? writeRefusal.length(text, this, Constraint.MIN_LENGTH, CodePoints.length(text), minLength)
                     : writeRefusal.syntax(text, this, PointerScanner.reason(judged), PointerScanner.index(judged));
         }
         sink.append(text);
@@ -516,9 +519,20 @@ public final class JsonPointerFormat {
     }
 
     /**
+     * Whether {@link #write(StringBuilder, String)} of {@code text} would write it, and not refuse it: what
+     * {@link #isValid(CharSequence)} answers, the write of a text being refused exactly where its read is. Nothing is
+     * allocated, and neither refusal is called.
+     *
+     * @throws NullPointerException if {@code text} is null
+     */
+    public boolean isWritable(CharSequence text) {
+        return isValid(Objects.requireNonNull(text, "text"));
+    }
+
+    /**
      * Whether {@link #write(StringBuilder, JsonPointer)} of {@code pointer} would write it, and not refuse it. No text
-     * is made, nothing is allocated, and neither refusal is called. A caller who wants the constraint and the bound
-     * writes, and the format's {@link WriteRefusal} is handed them with the pointer and the format.
+     * is made, nothing is allocated, and neither refusal is called. A caller who wants the constraint, the count and the
+     * bound writes, and the format's {@link WriteRefusal} is handed them with the format.
      *
      * @throws NullPointerException if {@code pointer} is null
      */
@@ -544,11 +558,12 @@ public final class JsonPointerFormat {
         return broken(parts) == null;
     }
 
-    /** Refuses {@code pointer} through the write refusal, handed the pointer, where its text's length is refused. */
+    /** Refuses {@code pointer} through the write refusal, handed its text's length, where that length is refused. */
     private void judgeWritten(JsonPointer pointer) {
         Constraint broken = broken(pointer.tokens);
         if (broken != null) {
-            throw writeRefusal.length(pointer, this, broken, bound(broken));
+            throw writeRefusal.length(this, broken, PointerText.length(pointer.tokens, fragment, Long.MAX_VALUE - 1),
+                    bound(broken));
         }
     }
 
@@ -622,14 +637,26 @@ public final class JsonPointerFormat {
         return fragment ? PointerScanner.scanFragment(text, from, to) : PointerScanner.scanText(text, from, to);
     }
 
+    /** The read refusal's exception for {@code [from, to)} of {@code text}, which is handed the very sequence. */
     private RuntimeException refusal(CharSequence text, int from, int to, long judged) {
-        if (judged == TOO_LONG) {
-            return readRefusal.length(text, from, to, this, Constraint.MAX_LENGTH, maxLength);
-        }
-        if (judged == TOO_SHORT) {
-            return readRefusal.length(text, from, to, this, Constraint.MIN_LENGTH, minLength);
+        if (judged == TOO_LONG || judged == TOO_SHORT) {
+            return length(text, from, to, judged, CodePoints.length(text, from, to));
         }
         return readRefusal.syntax(text, from, to, this, PointerScanner.reason(judged), PointerScanner.index(judged));
+    }
+
+    /** The read refusal's exception for octets, handed a view of them made for the call, and their code points. */
+    private RuntimeException refusal(byte[] text, int from, int to, long judged) {
+        Octets octets = new Octets(text);
+        if (judged == TOO_LONG || judged == TOO_SHORT) {
+            return length(octets, from, to, judged, CodePoints.length(text, from, to));
+        }
+        return readRefusal.syntax(octets, from, to, this, PointerScanner.reason(judged), PointerScanner.index(judged));
+    }
+
+    private RuntimeException length(CharSequence text, int from, int to, long judged, long count) {
+        return judged == TOO_LONG ? readRefusal.length(text, from, to, this, Constraint.MAX_LENGTH, count, maxLength)
+                : readRefusal.length(text, from, to, this, Constraint.MIN_LENGTH, count, minLength);
     }
 
     /**

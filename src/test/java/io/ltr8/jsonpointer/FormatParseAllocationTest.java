@@ -86,7 +86,7 @@ class FormatParseAllocationTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-                Constraint constraint, long bound) {
+                Constraint constraint, long count, long bound) {
             return ANSWER;
         }
     };
@@ -100,18 +100,13 @@ class FormatParseAllocationTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long bound) {
+        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long count,
+                long bound) {
             return ANSWER;
         }
 
         @Override
-        public RuntimeException length(JsonPointer pointer, JsonPointerFormat format, Constraint constraint, long bound) {
-            return ANSWER;
-        }
-
-        @Override
-        public RuntimeException length(List<? extends CharSequence> tokens, JsonPointerFormat format,
-                Constraint constraint, long bound) {
+        public RuntimeException length(JsonPointerFormat format, Constraint constraint, long count, long bound) {
             return ANSWER;
         }
     };
@@ -310,6 +305,8 @@ class FormatParseAllocationTest {
             TEXT_FORMAT.write(WRITTEN_BUILDER, TOKENS);
         }, 48);
         ledger.none("isWritable", () -> sink = TEXT_FORMAT.isWritable(UNHELD));
+        ledger.none("isWritable of a text", () -> sink = TEXT_FORMAT.isWritable(TEXT));
+        ledger.none("isWritable of a text refused", () -> sink = HELD_REFUSALS.isWritable(TOO_LONG_TEXT));
         ledger.none("isWritable refused", () -> sink = HELD_REFUSALS.isWritable(TOO_LONG));
         ledger.atMost("isWritable tokens, their array copied", () -> sink = TEXT_FORMAT.isWritable(TOKENS), 48);
         ledger.none("textOctets", () -> sink = UNHELD.textOctets());

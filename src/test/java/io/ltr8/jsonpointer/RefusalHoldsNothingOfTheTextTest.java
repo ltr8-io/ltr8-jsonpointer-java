@@ -112,9 +112,9 @@ class RefusalHoldsNothingOfTheTextTest {
     }
 
     /**
-     * A write's refusal is handed the value it was asked to write, and the default refusal keeps nothing of it: a
-     * pointer, a caller's tokens and a {@code String}, refused for a length above and below the bound, by a write into
-     * a {@code StringBuilder} and into a {@code byte[]}, in both forms.
+     * The default write refusal keeps nothing of what a write was asked to write: a pointer, a caller's tokens and a
+     * {@code String}, refused for a length above and below the bound, by a write into a {@code StringBuilder} and into
+     * a {@code byte[]}, in both forms.
      */
     @Test
     void noWriteRefusalHoldsAPieceOfTheValue() throws Exception {

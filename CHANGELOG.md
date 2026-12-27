@@ -16,10 +16,13 @@ be a major version.
   `String` into a `StringBuilder`, and of a `JsonPointer` into a `byte[]`, each held to the format's options, with
   `isWritable` of a pointer and of tokens to ask first, true exactly where the write would write.
 - `ReadRefusal` and `WriteRefusal`, whose methods answer the exception a refused read or write throws, and never a
-  value. `throwing()` of each is the default. Every method is handed what was read or written, then the format that
-  refused, then the reason and index or the constraint and its bound, a `long`. A write's refusal is handed what the
-  write was asked to write: the `String`, the `JsonPointer` or the caller's tokens, in four methods. The library's
-  exceptions keep none of it.
+  value. `throwing()` of each is the default. Every method is handed the format that refused, then the reason and
+  index or the constraint, the count and the bound, each a `long`; the count is counted only for the refusal. A read's
+  refusal is handed the very sequence the read was given, and its range. A write's is text-only: a write of a `String`
+  is handed the caller's text, by `syntax` and by `length`, and a write of a pointer or of tokens, refused for its
+  length alone, is handed no value and no text, by a `length` of its own. The library's exceptions keep none of what
+  they are handed.
+- `isWritable(CharSequence)`, which answers what `isValid` does, as the write of a `String` judges it.
 - Every figure is a `long`: the builder's `maxLength(long)` and `minLength(long)`, a format's `maxLength()` and
   `minLength()`, which answer the bound in force, the default included, and `JsonPointerConstraintException.bound()`.
   Each was an `int`. `build()` refuses a figure past an `int`.

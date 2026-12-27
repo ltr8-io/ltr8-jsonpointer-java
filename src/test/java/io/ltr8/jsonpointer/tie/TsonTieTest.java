@@ -73,7 +73,7 @@ class TsonTieTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to,
-                JsonPointerFormat format, JsonPointerConstraintException.Constraint constraint, long bound) {
+                JsonPointerFormat format, JsonPointerConstraintException.Constraint constraint, long count, long bound) {
             return new Diagnostic("the pointer breaks " + constraint + " " + bound);
         }
     };
@@ -291,8 +291,9 @@ class TsonTieTest {
     }
 
     /**
-     * The caller's own refusals word the message, the write's from the value it was asked to write: a tie binds the
-     * write once, as {@code (StringBuilder,T)void}, so the refusal on the builder is the only place the value is seen.
+     * The caller's own refusals word the message. A tie binds the write once, as {@code (StringBuilder,T)void}, and the
+     * write's refusal is handed no value but the format, the constraint, the count and the bound, which word it; a
+     * text refused for its syntax is handed the text.
      */
     @Test
     void theCallersRefusalIsTheFormatsAndTheTieIsUnchanged() throws Throwable {
@@ -307,22 +308,16 @@ class TsonTieTest {
 
                     @Override
                     public RuntimeException length(CharSequence text, JsonPointerFormat format,
-                            JsonPointerConstraintException.Constraint constraint, long bound) {
-                        return new Diagnostic("cannot write " + text.length() + " characters: " + constraint);
+                            JsonPointerConstraintException.Constraint constraint, long count, long bound) {
+                        return new Diagnostic("cannot write " + text + ": " + constraint + " " + bound);
                     }
 
                     @Override
-                    public RuntimeException length(JsonPointer pointer, JsonPointerFormat format,
-                            JsonPointerConstraintException.Constraint constraint, long bound) {
-                        return new Diagnostic("cannot write the pointer of " + pointer.tokens() + ": its text is "
+                    public RuntimeException length(JsonPointerFormat format,
+                            JsonPointerConstraintException.Constraint constraint, long count, long bound) {
+                        return new Diagnostic("cannot write a pointer of " + count + " code points: its text is "
                                 + (constraint == JsonPointerConstraintException.Constraint.MAX_LENGTH
-                                ? "longer than " : "shorter than ") + bound + " code points");
-                    }
-
-                    @Override
-                    public RuntimeException length(List<? extends CharSequence> tokens,
-                            JsonPointerFormat format, JsonPointerConstraintException.Constraint constraint, long bound) {
-                        return new Diagnostic("cannot write the tokens " + tokens + ": " + constraint + " " + bound);
+                                ? "longer than " : "shorter than ") + bound + " in the " + format.form() + " form");
                     }
                 }).build();
         Tie tie = tie(format, JsonPointer.class);
@@ -332,12 +327,12 @@ class TsonTieTest {
         assertEquals("the pointer breaks MAX_LENGTH 8", assertThrows(Diagnostic.class, () -> {
             JsonPointer unused = (JsonPointer) tie.read().invokeExact((CharSequence) "/abcdefgh");
         }).getMessage());
-        assertEquals("cannot write the pointer of [abcdefgh]: its text is longer than 8 code points",
+        assertEquals("cannot write a pointer of 9 code points: its text is longer than 8 in the TEXT form",
                 assertThrows(Diagnostic.class, () -> {
                     tie.write().invokeExact(new StringBuilder(), JsonPointer.of("abcdefgh"));
                 }).getMessage());
         Tie text = tie(format, String.class);
-        assertEquals("cannot write 9 characters: MAX_LENGTH", assertThrows(Diagnostic.class, () -> {
+        assertEquals("cannot write /abcdefgh: MAX_LENGTH 8", assertThrows(Diagnostic.class, () -> {
             text.write().invokeExact(new StringBuilder(), "/abcdefgh");
         }).getMessage());
         assertEquals("cannot write: ESCAPE at 3", assertThrows(Diagnostic.class, () -> {
