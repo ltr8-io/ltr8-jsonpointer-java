@@ -78,9 +78,11 @@ reader is written to. `scripts/fetch-suite.sh` fetches it, from the sibling `../
 commit and otherwise from GitHub, replaces a `.suite/` at another commit and leaves one at the pin alone. CI runs it
 before the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the reader fails and says to run the
 script; it never skips. `.suite/` is ignored by git and is in no jar. The reader is the test package `io.ltr8.vectors`,
-which reads version 2 of the case format every ltr8 hub's suite shares. A run reports its totals in the test's output
+which reads version 3 of the case format every ltr8 hub's suite shares, and refuses any other, with `HubVectorsTest`
+and `HubWrites`, which ask every read and write of the library. A run reports its totals in the test's output
 (`build/test-results/test/TEST-io.ltr8.jsonpointer.HubVectorsTest.xml`): every case run and passed, none skipped.
-Moving the pin is a change of its own, and the report gives the count of cases run, which `HubVectorsTest` asserts.
+Moving the pin is a change of its own, and the report gives the count of cases run, which `HubVectorsTest` asserts
+with its other figures at the pin: the cases whose count is compared, and the spellings out of bounds.
 
 ## A change
 
@@ -195,20 +197,25 @@ Each is easy to break silently; the test that holds it is named.
 - **Every refusal method is handed the format that refused**, after what was read or written and before why, and
   every figure is a `long`; an accessor of an option answers what holds in the format, the default included, and a
   `length` is handed its bound, though the format answers it too
-  (`FormatTest.eachRefusalIsToldWhyAndWhereAndItsAnswerIsThrown`, `HubVectorsTest`'s `handed`,
-  `FormatTest.theBuilderHasTheFormsBoundsAndRefusesWhatNoFormatHas`).
+  (`FormatTest.eachRefusalIsToldWhyAndWhereAndItsAnswerIsThrown`, `HubWrites.Answering`, the caller's refusal of every
+  write the suite asks, `FormatTest.theBuilderHasTheFormsBoundsAndRefusesWhatNoFormatHas`).
 - **Every index is into the text as given**, not from a range's start
   (`FormatTest.everyIndexIsIntoTheTextAsGivenAndNotFromTheRange`).
 - **`isWritable` is true exactly where the write writes**, and a pointer read is one written, but for a fragment read
   under a `minLength` in more code points than its fewest encodings
-  (`FormatTest.aPointerReadIsWrittenSaveAFragmentWrittenShorterThanItsMinLength`, `HubVectorsTest`'s `writable`).
+  (`FormatTest.aPointerReadIsWrittenSaveAFragmentWrittenShorterThanItsMinLength`, `HubVectorsTest`'s check of every
+  write, and its spellings out of bounds, `choice-length-limit.fragment.as-written.6` and `.7`).
 - **A refusal answers the exception to throw, and the format throws it**; one that answers null is a
   `NullPointerException`, never a value (`FormatTest.eachRefusalIsToldWhyAndWhereAndItsAnswerIsThrown`,
   `FormatTest.aRefusalThatAnswersNullIsThrownAsANullPointerException`).
 - **A write appends what the same format reads back as the same pointer, and refuses where that read would**, the
   text's length judged as a read judges it and nothing appended or written when refused
-  (`FormatTest.aWriteIsReadBackOrRefusedAsTheReadRefusesItsText`, `HubVectorsTest`'s `written` cases through every
-  format a case gives).
+  (`FormatTest.aWriteIsReadBackOrRefusedAsTheReadRefusesItsText`, and `HubVectorsTest`'s `value` cases and writes of
+  each value read, by the format of the case's options, through every write and check, `HubWrites`).
+- **A refusal for a length carries its count**: `JsonPointerConstraintException.count()`, the code points of the text
+  read, or of the text the write would have written in the format's form, the count the refusal functions are handed;
+  every constraint is a length, so every refusal has one (`LengthBoundTest.aLengthRefusalCarriesTheCountOfItsText`,
+  and `HubVectorsTest`, which compares the count and the bound of every refusal for a length, read or written).
 - **A text's length is judged before anything else of it**, and is its code points, a lone surrogate one; of octets,
   the code points they decode to, each maximal subpart of an ill-formed sequence one. Every bound is the library's
   own, so none is counted in octets. ltr8-unicode-units' `CodePoints.isShorterThan` and `CodePoints.isLongerThan`
@@ -286,4 +293,12 @@ Each is easy to break silently; the test that holds it is named.
   up to a fixed depth, since the runner's is not. A refusal's message is built by concatenation, never
   `String.format`, whose `Formatter` allocates differently on each JDK.
 - **Every case of the hub's suite, at the commit `SUITE_PIN` names, holds through every entry point**, none skipped,
-  and the port declares it lacks no capability, as the hub's `docs/differences.md` says (`HubVectorsTest`).
+  and the port declares it lacks no capability, as the hub's `docs/differences.md` says (`HubVectorsTest`). A pointer's
+  own text, `text()`, `toString()` and `fragment()`, is no write the suite asks: it is held to no length, and is asked
+  of a value read alone. A token with a lone surrogate, which `JsonPointer.of` refuses, is asked of the write by tokens.
+- **The reader proves its own comparisons.** Each case is held to every entry point and question the port has for it
+  and to its count compared, and the suite to the cases judged, the counts compared and the spellings out of bounds
+  met, at their figures at the pin (`HubWrites.judged`, `HubVectorsTest.tests`). A tally cannot see a comparison
+  turned off, so `HubRunnerTest` plants a wrong answer of each kind the reader compares, and each builder of an
+  expected answer; `HubSuiteCapabilitiesTest` and `HubSuiteCaseFaultsTest` plant faults of the suite; and
+  `HubSuiteEntryTest` and `HubVectorsEntryTest` run the entry points over a planted suite.
