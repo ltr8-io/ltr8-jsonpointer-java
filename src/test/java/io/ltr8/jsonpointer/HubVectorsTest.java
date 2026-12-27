@@ -194,7 +194,12 @@ class HubVectorsTest {
 
     /** A case's judgement, held to the reader's own faults. */
     static List<String> judge(Case c) {
-        return HubWrites.judged(c, required(c), () -> judgeCase(c));
+        return judge(c, () -> judgeCase(c));
+    }
+
+    /** {@code judgement} of {@code c}, held to every entry point and question the port has for the case. */
+    static List<String> judge(Case c, Supplier<List<String>> judgement) {
+        return HubWrites.judged(c, required(c), judgement);
     }
 
     private static List<String> judgeCase(Case c) {

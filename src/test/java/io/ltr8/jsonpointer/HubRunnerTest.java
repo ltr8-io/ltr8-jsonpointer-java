@@ -18,6 +18,7 @@ package io.ltr8.jsonpointer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.jsonpointer.HubVectorsTest.Read;
 import io.ltr8.jsonpointer.HubVectorsTest.Refused;
@@ -243,6 +244,17 @@ class HubRunnerTest {
         assertFalse(!HubWrites.differs(2L, 3L), "a count that differs");
     }
 
+    /** A case judged with nothing asked is a fault of the reader for every entry point the port has for it. */
+    @Test
+    void aCaseIsHeldToEveryEntryPointThePortHasForIt() {
+        Case accepted = new Case("t.2", "pointer", null, "/a", null, null, null, List.of("a"), "/a");
+        List<String> required = HubVectorsTest.required(accepted);
+        assertTrue(required.size() > 40, required::toString);
+        List<String> unasked = HubVectorsTest.judge(accepted, List::of);
+        assertEquals(required.stream().map(name -> "fault of the reader: it asked no " + name).toList(), unasked);
+        assertEquals(List.of(), HubVectorsTest.judge(accepted));
+    }
+
     /** The differences of a read's refusal, judged against the case's. */
     private static String read(Case c, Refused refused) {
         return HubVectorsTest.answered(c, c.input(), 0, false, refused);
@@ -253,7 +265,11 @@ class HubRunnerTest {
         Case length = refusedCase("pointer", Map.of("max_length", BigInteger.ONE), "/a",
                 new Refusal(null, null, "max_length", false, 2L));
         assertNull(read(length, new Refused(null, 0, Constraint.MAX_LENGTH, 2, 1)));
-        assertFalse(read(length, new Refused(null, 0, Constraint.MIN_LENGTH, 2, 1)) == null, "another constraint");
+        Case both = refusedCase("pointer", Map.of("max_length", BigInteger.ONE, "min_length", BigInteger.ONE), "/a",
+                new Refusal(null, null, "max_length", false, 2L));
+        assertNull(read(both, new Refused(null, 0, Constraint.MAX_LENGTH, 2, 1)));
+        assertFalse(read(both, new Refused(null, 0, Constraint.MIN_LENGTH, 2, 1)) == null,
+                "another constraint, of the same count and bound");
         assertFalse(read(length, new Refused(null, 0, Constraint.MAX_LENGTH, 3, 1)) == null, "another count");
         assertFalse(read(length, new Refused(null, 0, Constraint.MAX_LENGTH, 2, 2)) == null, "another bound");
         assertFalse(read(length, new Refused(Reason.START, 0, null, 0, 0)) == null, "a reason for a constraint");
