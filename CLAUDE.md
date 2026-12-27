@@ -298,7 +298,8 @@ Each is easy to break silently; the test that holds it is named.
   of a value read alone. A token with a lone surrogate, which `JsonPointer.of` refuses, is asked of the write by tokens.
 - **The reader proves its own comparisons.** Each case is held to every entry point and question the port has for it
   and to its count compared, and the suite to the cases judged, the counts compared and the spellings out of bounds
-  met, at their figures at the pin (`HubWrites.judged`, `HubVectorsTest.tests`). A tally cannot see a comparison
+  met, at their figures at the pin, and the README's writer's reasons and writer's options to the reader's own
+  (`HubWrites.judged`, `HubVectorsTest.tests`, `HubVectorsTest.writers`). A tally cannot see a comparison
   turned off, so `HubRunnerTest` plants a wrong answer of each kind the reader compares, and each builder of an
   expected answer; `HubSuiteCapabilitiesTest` and `HubSuiteCaseFaultsTest` plant faults of the suite; and
   `HubSuiteEntryTest` and `HubVectorsEntryTest` run the entry points over a planted suite.
