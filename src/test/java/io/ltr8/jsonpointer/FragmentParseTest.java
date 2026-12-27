@@ -15,6 +15,7 @@
  */
 package io.ltr8.jsonpointer;
 
+import static io.ltr8.jsonpointer.JsonPointerFormat.FRAGMENT;
 import static io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason.CHARACTER;
 import static io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason.ENCODING;
 import static io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason.ESCAPE;
@@ -36,7 +37,7 @@ class FragmentParseTest {
 
     @Test
     void theEmptyFragmentIsTheEmptyPointer() {
-        assertSame(JsonPointer.EMPTY, JsonPointer.parseFragment(""));
+        assertSame(JsonPointer.EMPTY, FRAGMENT.readJsonPointer(""));
         assertEquals("", JsonPointer.EMPTY.fragment());
     }
 
@@ -49,28 +50,28 @@ class FragmentParseTest {
     @Test
     void everyCharacterTheFragmentAdmitsIsReadAsItself() {
         String admitted = "/azAZ09-._!$&'()*+,;=:@?";
-        assertEquals(List.of("azAZ09-._!$&'()*+,;=:@?"), JsonPointer.parseFragment(admitted).tokens());
+        assertEquals(List.of("azAZ09-._!$&'()*+,;=:@?"), FRAGMENT.readJsonPointer(admitted).tokens());
     }
 
     @Test
     void percentEncodingIsReadInEitherCaseAndAnyOctetMayBeEncoded() {
-        assertEquals(List.of("^"), JsonPointer.parseFragment("/%5e").tokens());
-        assertEquals(List.of("^"), JsonPointer.parseFragment("/%5E").tokens());
-        assertEquals(List.of("abc"), JsonPointer.parseFragment("%2F%61b%63").tokens());
+        assertEquals(List.of("^"), FRAGMENT.readJsonPointer("/%5e").tokens());
+        assertEquals(List.of("^"), FRAGMENT.readJsonPointer("/%5E").tokens());
+        assertEquals(List.of("abc"), FRAGMENT.readJsonPointer("%2F%61b%63").tokens());
     }
 
     @Test
     void anEncodedSlashIsASeparator() {
-        assertEquals(List.of("a", "b"), JsonPointer.parseFragment("/a%2Fb").tokens());
-        assertEquals(List.of("a", "b"), JsonPointer.parseFragment("%2fa/b").tokens());
-        assertEquals(List.of("", ""), JsonPointer.parseFragment("%2F%2F").tokens());
+        assertEquals(List.of("a", "b"), FRAGMENT.readJsonPointer("/a%2Fb").tokens());
+        assertEquals(List.of("a", "b"), FRAGMENT.readJsonPointer("%2fa/b").tokens());
+        assertEquals(List.of("", ""), FRAGMENT.readJsonPointer("%2F%2F").tokens());
     }
 
     @Test
     void escapesAreReadAfterDecoding() {
-        assertEquals(List.of("~"), JsonPointer.parseFragment("/%7E0").tokens());
-        assertEquals(List.of("/"), JsonPointer.parseFragment("/~%31").tokens());
-        assertEquals(List.of("~1"), JsonPointer.parseFragment("/%7e%30%31").tokens());
+        assertEquals(List.of("~"), FRAGMENT.readJsonPointer("/%7E0").tokens());
+        assertEquals(List.of("/"), FRAGMENT.readJsonPointer("/~%31").tokens());
+        assertEquals(List.of("~1"), FRAGMENT.readJsonPointer("/%7e%30%31").tokens());
         assertRefused("/%7E2", ESCAPE, 1);
         assertRefused("/a%7E", ESCAPE, 2);
         assertRefused("/~%32", ESCAPE, 1);
@@ -79,7 +80,7 @@ class FragmentParseTest {
     @Test
     void utf8IsDecodedFromThePercentEncodedOctets() {
         assertEquals(List.of("é€😀"),
-                JsonPointer.parseFragment("/%C3%A9%E2%82%AC%F0%9F%98%80").tokens());
+                FRAGMENT.readJsonPointer("/%C3%A9%E2%82%AC%F0%9F%98%80").tokens());
     }
 
     @Test
@@ -130,23 +131,23 @@ class FragmentParseTest {
     @Test
     void octetsAreReadAsAsciiAndAnOctetBeyondItIsACharacterRefused() {
         byte[] text = "#/a%2Fb~0".getBytes(StandardCharsets.US_ASCII);
-        assertEquals(List.of("a", "b~"), JsonPointer.parseFragment(text, 1, text.length).tokens());
+        assertEquals(List.of("a", "b~"), FRAGMENT.readJsonPointer(text, 1, text.length).tokens());
         byte[] beyond = {'/', (byte) 0xC3, (byte) 0xA9};
         JsonPointerSyntaxException refused = assertThrows(JsonPointerSyntaxException.class,
-                () -> JsonPointer.parseFragment(beyond, 0, beyond.length));
+                () -> FRAGMENT.readJsonPointer(beyond, 0, beyond.length));
         assertEquals(CHARACTER, refused.reason());
         assertEquals(1, refused.index());
-        assertFalse(JsonPointer.isValidFragment(beyond, 0, beyond.length));
-        assertTrue(JsonPointer.tryParseFragment(text, 1, text.length).isPresent());
+        assertFalse(FRAGMENT.isValid(beyond, 0, beyond.length));
+        assertTrue(FRAGMENT.tryReadJsonPointer(text, 1, text.length).isPresent());
     }
 
     @Test
     void aRangeIsReadInPlaceAndItsIndicesAreIntoTheBuffer() {
         String uri = "https://example.com/doc#/a%20b/~0";
         int hash = uri.indexOf('#');
-        assertEquals(List.of("a b", "~"), JsonPointer.parseFragment(uri, hash + 1, uri.length()).tokens());
+        assertEquals(List.of("a b", "~"), FRAGMENT.readJsonPointer(uri, hash + 1, uri.length()).tokens());
         JsonPointerSyntaxException refused = assertThrows(JsonPointerSyntaxException.class,
-                () -> JsonPointer.parseFragment(uri, hash, uri.length()));
+                () -> FRAGMENT.readJsonPointer(uri, hash, uri.length()));
         assertEquals(CHARACTER, refused.reason());
         assertEquals(hash, refused.index());
     }
@@ -159,9 +160,9 @@ class FragmentParseTest {
 
     private static void assertRefused(String text, Reason reason, int index) {
         JsonPointerSyntaxException refused = assertThrows(JsonPointerSyntaxException.class,
-                () -> JsonPointer.parseFragment(text));
+                () -> FRAGMENT.readJsonPointer(text));
         assertEquals(reason, refused.reason(), text);
         assertEquals(index, refused.index(), text);
-        assertFalse(JsonPointer.isValidFragment(text));
+        assertFalse(FRAGMENT.isValid(text));
     }
 }

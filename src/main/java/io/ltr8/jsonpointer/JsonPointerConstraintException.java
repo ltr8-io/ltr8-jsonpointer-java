@@ -16,36 +16,38 @@
 package io.ltr8.jsonpointer;
 
 /**
- * Thrown by a parse of a text whose length is not one its parser takes, and by nothing else: the text is longer than
- * the parser's {@code maxLength}, which every parse has, or shorter than its {@code minLength}. {@link #constraint()}
+ * Thrown by a read of a text whose length is not one its {@link JsonPointerFormat} takes, and by a write of a text
+ * that would be such, with the default refusals, and by nothing else: the text is longer than the format's
+ * {@code maxLength}, which every format has, or shorter than its {@code minLength}. {@link #constraint()}
  * says which, and is the same in every port of this library, and {@link #bound()} gives that option's figure; the
  * message is for reading, and may change. Like a syntax exception, it holds nothing of the text: its message states the
  * constraint and the bound.
  *
  * <p>The length is judged before anything else of the text, so a text refused for it may be no JSON Pointer. A text
- * that is none, of a length the parser takes, is refused with a {@link JsonPointerSyntaxException}.
+ * that is none, of a length the format takes, is refused with a {@link JsonPointerSyntaxException}.
  */
 public final class JsonPointerConstraintException extends JsonPointerParserException {
 
     /**
-     * The option that refused a text for its length, which is counted in code points. A minor
-     * version may add a constraint; a caller that matches every constraint keeps a default arm. A new kind of
-     * refusal, a new subtype of {@link JsonPointerParserException}, is a change a caller sees: it breaks a switch over the
-     * kinds with no default.
+     * The option that refused a text for its length, which is counted in code points: every member is a length, and
+     * reaches a caller's refusal through {@link JsonPointerFormat.ReadRefusal#length} and
+     * {@link JsonPointerFormat.WriteRefusal#length} alone, there being no other constraint. A minor version may add a
+     * constraint; a caller that matches every constraint keeps a default arm. A new kind of refusal, a new subtype of
+     * {@link JsonPointerParserException}, is a change a caller sees: it breaks a switch over the kinds with no default.
      */
     public enum Constraint {
 
-        /** The text is shorter than the parser's {@code minLength}. */
+        /** The text is shorter than the format's {@code minLength}. */
         MIN_LENGTH,
 
-        /** The text is longer than the parser's {@code maxLength}. */
+        /** The text is longer than the format's {@code maxLength}. */
         MAX_LENGTH
     }
 
     private final Constraint constraint;
-    private final int bound;
+    private final long bound;
 
-    JsonPointerConstraintException(Constraint constraint, int bound) {
+    JsonPointerConstraintException(Constraint constraint, long bound) {
         super(switch (constraint) {
             case MIN_LENGTH -> "the text is shorter than minLength, ";
             case MAX_LENGTH -> "the text is longer than maxLength, ";
@@ -60,10 +62,10 @@ public final class JsonPointerConstraintException extends JsonPointerParserExcep
     }
 
     /**
-     * The parser's {@code minLength} or {@code maxLength}, the one {@link #constraint()} names, in code points: the
+     * The format's {@code minLength} or {@code maxLength}, the one {@link #constraint()} names, in code points: the
      * option's figure, and nothing of the text.
      */
-    public int bound() {
+    public long bound() {
         return bound;
     }
 }

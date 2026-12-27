@@ -15,6 +15,8 @@
  */
 package io.ltr8.jsonpointer;
 
+import static io.ltr8.jsonpointer.JsonPointerFormat.FRAGMENT;
+import static io.ltr8.jsonpointer.JsonPointerFormat.STANDARD;
 import static io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason.ENCODING;
 import static io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason.ESCAPE;
 import static io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason.START;
@@ -36,29 +38,29 @@ class TextParseTest {
 
     @Test
     void theEmptyTextIsTheEmptyPointer() {
-        assertSame(JsonPointer.EMPTY, JsonPointer.parse(""));
+        assertSame(JsonPointer.EMPTY, STANDARD.readJsonPointer(""));
         assertEquals(0, JsonPointer.EMPTY.size());
         assertEquals("", JsonPointer.EMPTY.text());
     }
 
     @Test
     void tokensMayBeEmpty() {
-        assertEquals(List.of(""), JsonPointer.parse("/").tokens());
-        assertEquals(List.of("", ""), JsonPointer.parse("//").tokens());
-        assertEquals(List.of("a", "", "b", ""), JsonPointer.parse("/a//b/").tokens());
+        assertEquals(List.of(""), STANDARD.readJsonPointer("/").tokens());
+        assertEquals(List.of("", ""), STANDARD.readJsonPointer("//").tokens());
+        assertEquals(List.of("a", "", "b", ""), STANDARD.readJsonPointer("/a//b/").tokens());
     }
 
     @Test
     void escapesAreReadLeftToRightSoTildeZeroOneIsTildeOne() {
-        assertEquals(List.of("~1"), JsonPointer.parse("/~01").tokens());
-        assertEquals(List.of("/0"), JsonPointer.parse("/~10").tokens());
-        assertEquals(List.of("~/~"), JsonPointer.parse("/~0~1~0").tokens());
+        assertEquals(List.of("~1"), STANDARD.readJsonPointer("/~01").tokens());
+        assertEquals(List.of("/0"), STANDARD.readJsonPointer("/~10").tokens());
+        assertEquals(List.of("~/~"), STANDARD.readJsonPointer("/~0~1~0").tokens());
     }
 
     @Test
     void everyOtherCodePointStandsForItself() {
         assertEquals(List.of("\u0000\u001F\u007Fé€😀 #%?\\\"0-"),
-                JsonPointer.parse("/\u0000\u001F\u007Fé€😀 #%?\\\"0-").tokens());
+                STANDARD.readJsonPointer("/\u0000\u001F\u007Fé€😀 #%?\\\"0-").tokens());
     }
 
     @Test
@@ -107,28 +109,28 @@ class TextParseTest {
     @Test
     void aRangeIsReadInPlaceAndItsIndicesAreIntoTheBuffer() {
         String buffer = "ref=/a~1b/c;";
-        JsonPointer ranged = JsonPointer.parse(buffer, 4, 11);
+        JsonPointer ranged = STANDARD.readJsonPointer(buffer, 4, 11);
         assertEquals(List.of("a/b", "c"), ranged.tokens());
         assertEquals("/a~1b/c", ranged.text());
-        assertEquals("/a", JsonPointer.parse("/a/b", 0, 2).text());
-        assertEquals("/b", JsonPointer.parse("/a/b", 2, 4).text());
-        assertSame(JsonPointer.EMPTY, JsonPointer.parse(buffer, 4, 4));
+        assertEquals("/a", STANDARD.readJsonPointer("/a/b", 0, 2).text());
+        assertEquals("/b", STANDARD.readJsonPointer("/a/b", 2, 4).text());
+        assertSame(JsonPointer.EMPTY, STANDARD.readJsonPointer(buffer, 4, 4));
         JsonPointerSyntaxException refused = assertThrows(JsonPointerSyntaxException.class,
-                () -> JsonPointer.parse("xx/a~2", 2, 6));
+                () -> STANDARD.readJsonPointer("xx/a~2", 2, 6));
         assertEquals(ESCAPE, refused.reason());
         assertEquals(4, refused.index());
-        assertThrows(IndexOutOfBoundsException.class, () -> JsonPointer.parse(buffer, 4, 13));
-        assertThrows(IndexOutOfBoundsException.class, () -> JsonPointer.isValid(buffer, 5, 4));
+        assertThrows(IndexOutOfBoundsException.class, () -> STANDARD.readJsonPointer(buffer, 4, 13));
+        assertThrows(IndexOutOfBoundsException.class, () -> STANDARD.isValid(buffer, 5, 4));
     }
 
     @Test
     void anEscapeTheRangeEndsWithinIsNotCompletedByTheBuffer() {
         byte[] octets = "/a~0".getBytes(StandardCharsets.US_ASCII);
         for (JsonPointerSyntaxException refused : List.of(
-                assertThrows(JsonPointerSyntaxException.class, () -> JsonPointer.parse("/a~0", 0, 3)),
-                assertThrows(JsonPointerSyntaxException.class, () -> JsonPointer.parse(octets, 0, 3)),
-                assertThrows(JsonPointerSyntaxException.class, () -> JsonPointer.parseFragment("/a~0", 0, 3)),
-                assertThrows(JsonPointerSyntaxException.class, () -> JsonPointer.parseFragment(octets, 0, 3)))) {
+                assertThrows(JsonPointerSyntaxException.class, () -> STANDARD.readJsonPointer("/a~0", 0, 3)),
+                assertThrows(JsonPointerSyntaxException.class, () -> STANDARD.readJsonPointer(octets, 0, 3)),
+                assertThrows(JsonPointerSyntaxException.class, () -> FRAGMENT.readJsonPointer("/a~0", 0, 3)),
+                assertThrows(JsonPointerSyntaxException.class, () -> FRAGMENT.readJsonPointer(octets, 0, 3)))) {
             assertEquals(ESCAPE, refused.reason());
             assertEquals(2, refused.index());
         }
@@ -136,27 +138,27 @@ class TextParseTest {
 
     @Test
     void anyCharSequenceIsRead() {
-        assertEquals(JsonPointer.of("a/b", "c"), JsonPointer.parse(new StringBuilder("/a~1b/c")));
-        assertEquals(JsonPointer.of("x"), JsonPointer.parse(java.nio.CharBuffer.wrap("/x")));
+        assertEquals(JsonPointer.of("a/b", "c"), STANDARD.readJsonPointer(new StringBuilder("/a~1b/c")));
+        assertEquals(JsonPointer.of("x"), STANDARD.readJsonPointer(java.nio.CharBuffer.wrap("/x")));
     }
 
     @Test
     void tryParseAndIsValidAgreeWithParse() {
-        assertEquals(Optional.of(JsonPointer.of("a")), JsonPointer.tryParse("/a"));
-        assertEquals(Optional.empty(), JsonPointer.tryParse("/~"));
-        assertTrue(JsonPointer.isValid("/a~0"));
-        assertFalse(JsonPointer.isValid("a"));
-        assertTrue(JsonPointer.isValid(""));
+        assertEquals(Optional.of(JsonPointer.of("a")), STANDARD.tryReadJsonPointer("/a"));
+        assertEquals(Optional.empty(), STANDARD.tryReadJsonPointer("/~"));
+        assertTrue(STANDARD.isValid("/a~0"));
+        assertFalse(STANDARD.isValid("a"));
+        assertTrue(STANDARD.isValid(""));
     }
 
     @Test
     void octetsAreReadAsUtf8InPlace() {
         byte[] text = "ref=/é/€~0/😀;".getBytes(StandardCharsets.UTF_8);
-        JsonPointer pointer = JsonPointer.parse(text, 4, text.length - 1);
+        JsonPointer pointer = STANDARD.readJsonPointer(text, 4, text.length - 1);
         assertEquals(List.of("é", "€~", "😀"), pointer.tokens());
         assertEquals("/é/€~0/😀", pointer.text());
-        assertTrue(JsonPointer.isValid(text, 4, text.length - 1));
-        assertEquals(Optional.empty(), JsonPointer.tryParse(text, 0, text.length));
+        assertTrue(STANDARD.isValid(text, 4, text.length - 1));
+        assertEquals(Optional.empty(), STANDARD.tryReadJsonPointer(text, 0, text.length));
     }
 
     @Test
@@ -186,16 +188,16 @@ class TextParseTest {
 
     @Test
     void eachReasonsMessageSaysWhatWasExpectedAndWhere() {
-        assertEquals("expected '/' at index 2", message(() -> JsonPointer.parse("xxa/b/c", 2, 5)));
-        assertEquals("expected '0' or '1' after '~' at index 4", message(() -> JsonPointer.parse("xx/a~2/c", 2, 6)));
+        assertEquals("expected '/' at index 2", message(() -> STANDARD.readJsonPointer("xxa/b/c", 2, 5)));
+        assertEquals("expected '0' or '1' after '~' at index 4", message(() -> STANDARD.readJsonPointer("xx/a~2/c", 2, 6)));
         assertEquals("expected a Unicode character at index 3",
-                message(() -> JsonPointer.parse("xx/\uD800\uDC00", 2, 4)));
+                message(() -> STANDARD.readJsonPointer("xx/\uD800\uDC00", 2, 4)));
         assertEquals("expected two hexadecimal digits after '%' at index 4",
-                message(() -> JsonPointer.parseFragment("xx/a%41/c", 2, 6)));
+                message(() -> FRAGMENT.readJsonPointer("xx/a%41/c", 2, 6)));
         assertEquals("expected a character of a URI fragment at index 2",
-                message(() -> JsonPointer.parseFragment("xx#/a/c", 2, 5)));
+                message(() -> FRAGMENT.readJsonPointer("xx#/a/c", 2, 5)));
         byte[] octets = "xxa/b/c".getBytes(StandardCharsets.US_ASCII);
-        assertEquals("expected '/' at index 2", message(() -> JsonPointer.parse(octets, 2, 5)));
+        assertEquals("expected '/' at index 2", message(() -> STANDARD.readJsonPointer(octets, 2, 5)));
     }
 
     private static String message(Executable parse) {
@@ -204,20 +206,20 @@ class TextParseTest {
 
     private static void assertRefused(String text, Reason reason, int index) {
         JsonPointerSyntaxException refused = assertThrows(JsonPointerSyntaxException.class,
-                () -> JsonPointer.parse(text));
+                () -> STANDARD.readJsonPointer(text));
         assertEquals(reason, refused.reason(), text);
         assertEquals(index, refused.index(), text);
-        assertFalse(JsonPointer.isValid(text));
-        refused = assertThrows(JsonPointerSyntaxException.class, () -> JsonPointer.parse(new StringBuilder(text)));
+        assertFalse(STANDARD.isValid(text));
+        refused = assertThrows(JsonPointerSyntaxException.class, () -> STANDARD.readJsonPointer(new StringBuilder(text)));
         assertEquals(reason, refused.reason(), text);
         assertEquals(index, refused.index(), text);
     }
 
     private static void assertOctetsRefused(byte[] text, Reason reason, int index) {
         JsonPointerSyntaxException refused = assertThrows(JsonPointerSyntaxException.class,
-                () -> JsonPointer.parse(text, 0, text.length));
+                () -> STANDARD.readJsonPointer(text, 0, text.length));
         assertEquals(reason, refused.reason());
         assertEquals(index, refused.index());
-        assertFalse(JsonPointer.isValid(text, 0, text.length));
+        assertFalse(STANDARD.isValid(text, 0, text.length));
     }
 }

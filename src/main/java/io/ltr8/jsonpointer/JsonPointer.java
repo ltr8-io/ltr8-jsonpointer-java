@@ -16,12 +16,10 @@
 package io.ltr8.jsonpointer;
 
 import io.ltr8.unicode.units.Utf16;
-import io.ltr8.unicode.units.Utf8;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * A JSON Pointer, RFC 6901: a sequence of zero or more reference tokens, each a string of Unicode code points, the
@@ -33,20 +31,14 @@ import java.util.Optional;
  * UTF-8 with every octet RFC 3986's {@code fragment} does not admit percent-encoded: {@code /c%25d} is the token
  * {@code c%d}. The fragment is the part of a URI after its {@code #}, and does not include the {@code #}.
  *
- * <p>Text is any {@link CharSequence}, read in place by index, whole or over a range {@code [from, to)} of a larger
- * buffer, or octets in a {@code byte[]}, read in place over a range: UTF-8 for the text, ASCII for the fragment. The
- * sequence or array must not change during a call, and nothing retains it after the call returns, save that a
- * pointer parsed from a whole {@code String} holds it as its {@link #text()}. Every function refuses a null argument
- * with a {@link NullPointerException} naming it, save the start value of a {@link JsonPointerParser}'s fold, which is
- * the caller's.
+ * <p>A {@link JsonPointerFormat} reads a pointer from either form and writes it, under its options: a bound on the
+ * text's length among them, 1,024 code points for a pointer's text and 8,192 for a fragment unless it is given another.
+ * {@link #text()} and {@link #fragment()} are the two forms of any pointer, whatever its length. Every function here
+ * refuses a null argument with a {@link NullPointerException} naming it.
  *
- * <p>Every read here holds its text to a length, judged before anything else: 1,024 code points for a pointer's text and
- * 8,192 for a fragment. A {@link JsonPointerParser}, from {@link #parser()} or {@link #fragmentParser()}, holds another.
- * A pointer made from its tokens may be of any length, and is written whatever its length.
- *
- * <p>Nothing here evaluates a pointer against a document. A caller evaluating one takes the tokens, or folds them
- * as they are parsed with a parser reading with a {@link JsonPointerValue}, and judges a token against an array with
- * {@link #arrayIndex} and {@link #isAfterLast}, §4's rule.
+ * <p>Nothing here evaluates a pointer against a document. A caller evaluating one takes the tokens, or folds them as
+ * they are read with a {@link JsonPointerValue}, and judges a token against an array with {@link #arrayIndex} and
+ * {@link #isAfterLast}, §4's rule.
  */
 public final class JsonPointer {
 
@@ -56,23 +48,19 @@ public final class JsonPointer {
     /** 2<sup>53</sup> - 1, which every port holds exactly in its native number, JavaScript's included. */
     private static final long MAX_ARRAY_INDEX = (1L << 53) - 1;
     private static final int MAX_ARRAY_INDEX_DIGITS = 16;
-    private static final byte[] HEX = "0123456789ABCDEF".getBytes(StandardCharsets.US_ASCII);
-    /**
-     * The most octets one UTF-16 unit of a token is written in: in the text, 3 for a unit of the BMP past U+07FF, a
-     * surrogate pair's 4 being 2 a unit; in the fragment, each of those 3 percent-encoded.
-     */
-    private static final int MAX_TEXT_OCTETS = 3;
-    private static final int MAX_FRAGMENT_OCTETS = 9;
-    /** Characters unescaped from which a text's builder is sized by a count: eight times it is well within an int. */
-    private static final int LONG_TEXT = 1 << 26;
 
     final String[] tokens;
-    /** The text, held from a parse of a whole {@code String} or once {@link #text()} has made it. */
+    /** The text, held from a read of a whole {@code String} or once {@link #text()} has made it. */
     private String text;
 
     JsonPointer(String[] tokens, String text) {
         this.tokens = tokens;
         this.text = text;
+    }
+
+    /** The text where this pointer holds it, and otherwise null, so that a writer need not make it. */
+    String heldText() {
+        return text;
     }
 
     /**
@@ -110,192 +98,6 @@ public final class JsonPointer {
             throw new IllegalArgumentException("a token holds a lone surrogate at index " + lone);
         }
         return token;
-    }
-
-    // ---- The text, §3 ----
-
-    /**
-     * The options of a parser of a pointer's text, for a bound on its length other than the 1,024 code points every
-     * read here holds it to, or for a value and a refusal of the caller's own ({@link JsonPointerParser.Builder#reading}).
-     * Without them, the parser makes a pointer with {@link JsonPointerValue#pointer()} and refuses with
-     * {@link JsonPointerRefusal#throwing()}.
-     */
-    public static JsonPointerParser.Builder<JsonPointer> parser() {
-        return new JsonPointerParser.Builder<>(false, JsonPointerValue.pointer(), JsonPointerRefusal.throwing());
-    }
-
-    /**
-     * Reads a pointer from its text: empty, or each token after a {@code /}, a {@code ~} in a token written
-     * {@code ~0} and a {@code /} written {@code ~1}. Every other code point stands for itself.
-     *
-     * @throws JsonPointerConstraintException if the text is longer than 1,024 code points
-     * @throws JsonPointerSyntaxException if the text is not a pointer: {@code START}, {@code ESCAPE}, or
-     *         {@code ENCODING} for a lone surrogate, at the {@code char} index of the first refused
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static JsonPointer parse(CharSequence text) {
-        return parse(text, 0, Objects.requireNonNull(text, "text").length());
-    }
-
-    /**
-     * Reads a pointer from the text {@code text} holds over {@code [from, to)}, as {@link #parse(CharSequence)} reads
-     * a whole text. A refusal's index is into {@code text}, not into the range.
-     *
-     * @throws JsonPointerConstraintException if the range is longer than 1,024 code points
-     * @throws JsonPointerSyntaxException if the text is not a pointer
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static JsonPointer parse(CharSequence text, int from, int to) {
-        return JsonPointerParser.TEXT.parse(text, from, to);
-    }
-
-    /** The pointer {@code text} holds, or empty where {@link #parse(CharSequence)} would refuse it. */
-    public static Optional<JsonPointer> tryParse(CharSequence text) {
-        return tryParse(text, 0, Objects.requireNonNull(text, "text").length());
-    }
-
-    /**
-     * The pointer {@code text} holds over {@code [from, to)}, or empty where {@link #parse(CharSequence, int, int)}
-     * would refuse it.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     */
-    public static Optional<JsonPointer> tryParse(CharSequence text, int from, int to) {
-        return JsonPointerParser.TEXT.tryParse(text, from, to);
-    }
-
-    /** Whether {@link #parse(CharSequence)} would return a pointer. */
-    public static boolean isValid(CharSequence text) {
-        return isValid(text, 0, Objects.requireNonNull(text, "text").length());
-    }
-
-    /**
-     * Whether {@link #parse(CharSequence, int, int)} would return a pointer.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     */
-    public static boolean isValid(CharSequence text, int from, int to) {
-        return JsonPointerParser.TEXT.isValid(text, from, to);
-    }
-
-    /**
-     * Reads a pointer from its text in the UTF-8 octets of {@code text} over {@code [from, to)}, read in place as
-     * {@link #parse(CharSequence)} reads a {@code CharSequence}. Octets that are not well-formed UTF-8 are refused as
-     * {@code ENCODING}. A refusal's index counts octets into {@code text}.
-     *
-     * @throws JsonPointerConstraintException if the octets decode to more than 1,024 code points
-     * @throws JsonPointerSyntaxException if the octets are not a pointer's text
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static JsonPointer parse(byte[] text, int from, int to) {
-        return JsonPointerParser.TEXT.parse(text, from, to);
-    }
-
-    /** The pointer the octets over {@code [from, to)} hold, or empty where {@link #parse(byte[], int, int)} refuses. */
-    public static Optional<JsonPointer> tryParse(byte[] text, int from, int to) {
-        return JsonPointerParser.TEXT.tryParse(text, from, to);
-    }
-
-    /** Whether {@link #parse(byte[], int, int)} would return a pointer. */
-    public static boolean isValid(byte[] text, int from, int to) {
-        return JsonPointerParser.TEXT.isValid(text, from, to);
-    }
-
-    // ---- The fragment, §6 ----
-
-    /**
-     * The options of a parser of a fragment, for a bound on its length other than the 8,192 code points every read
-     * here holds it to, or for a value and a refusal of the caller's own, as {@link #parser()} takes them.
-     */
-    public static JsonPointerParser.Builder<JsonPointer> fragmentParser() {
-        return new JsonPointerParser.Builder<>(true, JsonPointerValue.pointer(), JsonPointerRefusal.throwing());
-    }
-
-    /**
-     * Reads a pointer from a URI fragment identifier: RFC 3986's {@code fragment}, without the {@code #} before it,
-     * percent-decoded to octets that must be UTF-8, which are the pointer's text. Percent-encoding is read in either
-     * case, and any octet may be percent-encoded: {@code %2F} is a {@code /} and separates tokens, and {@code %7E30}
-     * is the escape {@code ~0}.
-     *
-     * @throws JsonPointerConstraintException if the text is longer than 8,192 code points
-     * @throws JsonPointerSyntaxException if the text is not a fragment ({@code CHARACTER}, {@code PERCENT}), its
-     *         octets are not UTF-8 ({@code ENCODING}) or they are not a pointer's text ({@code START},
-     *         {@code ESCAPE}), at the {@code char} index of the first refused in the lowest of those layers
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static JsonPointer parseFragment(CharSequence text) {
-        return parseFragment(text, 0, Objects.requireNonNull(text, "text").length());
-    }
-
-    /**
-     * Reads a pointer from the fragment {@code text} holds over {@code [from, to)}, as
-     * {@link #parseFragment(CharSequence)} reads a whole one. A refusal's index is into {@code text}.
-     *
-     * @throws JsonPointerConstraintException if the range is longer than 8,192 code points
-     * @throws JsonPointerSyntaxException if the text is not a pointer's fragment
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static JsonPointer parseFragment(CharSequence text, int from, int to) {
-        return JsonPointerParser.FRAGMENT.parse(text, from, to);
-    }
-
-    /** The pointer the fragment {@code text} holds, or empty where {@link #parseFragment(CharSequence)} refuses it. */
-    public static Optional<JsonPointer> tryParseFragment(CharSequence text) {
-        return tryParseFragment(text, 0, Objects.requireNonNull(text, "text").length());
-    }
-
-    /**
-     * The pointer the fragment {@code text} holds over {@code [from, to)}, or empty where
-     * {@link #parseFragment(CharSequence, int, int)} would refuse it.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     */
-    public static Optional<JsonPointer> tryParseFragment(CharSequence text, int from, int to) {
-        return JsonPointerParser.FRAGMENT.tryParse(text, from, to);
-    }
-
-    /** Whether {@link #parseFragment(CharSequence)} would return a pointer. */
-    public static boolean isValidFragment(CharSequence text) {
-        return isValidFragment(text, 0, Objects.requireNonNull(text, "text").length());
-    }
-
-    /**
-     * Whether {@link #parseFragment(CharSequence, int, int)} would return a pointer.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     */
-    public static boolean isValidFragment(CharSequence text, int from, int to) {
-        return JsonPointerParser.FRAGMENT.isValid(text, from, to);
-    }
-
-    /**
-     * Reads a pointer from the fragment in the ASCII octets of {@code text} over {@code [from, to)}, read in place as
-     * {@link #parseFragment(CharSequence)} reads a {@code CharSequence}. An octet beyond ASCII is refused as
-     * {@code CHARACTER}, as a character beyond ASCII is. A refusal's index counts octets into {@code text}.
-     *
-     * @throws JsonPointerConstraintException if the octets are more than 8,192 code points
-     * @throws JsonPointerSyntaxException if the octets are not a pointer's fragment
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static JsonPointer parseFragment(byte[] text, int from, int to) {
-        return JsonPointerParser.FRAGMENT.parse(text, from, to);
-    }
-
-    /**
-     * The pointer the fragment in the octets over {@code [from, to)} holds, or empty where
-     * {@link #parseFragment(byte[], int, int)} refuses it.
-     */
-    public static Optional<JsonPointer> tryParseFragment(byte[] text, int from, int to) {
-        return JsonPointerParser.FRAGMENT.tryParse(text, from, to);
-    }
-
-    /** Whether {@link #parseFragment(byte[], int, int)} would return a pointer. */
-    public static boolean isValidFragment(byte[] text, int from, int to) {
-        return JsonPointerParser.FRAGMENT.isValid(text, from, to);
     }
 
     // ---- §4's array index ----
@@ -429,144 +231,24 @@ public final class JsonPointer {
         String held = text;
         if (held == null) {
             StringBuilder out = new StringBuilder(textCapacity());
-            appendText(out);
+            PointerText.appendText(out, tokens);
             text = held = out.toString();
         }
         return held;
     }
 
-    /**
-     * The characters {@link #text()} makes room for. For a long text they are its own length: a builder that doubled
-     * its way there could pass what a {@code String} holds where the text does not. Any other text is spared the count.
-     * A text longer than an int is given the most an int holds, which the JDK refuses as it does any such
-     * {@code String}.
-     */
+    /** The characters {@link #text()} makes room for: {@link PointerText#textCapacity}. */
     int textCapacity() {
-        long length = tokens.length;
-        for (String token : tokens) {
-            length += token.length();
-        }
-        if (length < LONG_TEXT) {
-            return tokens.length * 8;
-        }
-        for (String token : tokens) {
-            for (int i = 0; i < token.length(); i++) {
-                char c = PointerScanner.charAt(token, i);
-                if (c == '~' || c == '/') {
-                    length++;
-                }
-            }
-        }
-        return (int) Math.min(length, Integer.MAX_VALUE);
+        return PointerText.textCapacity(tokens);
     }
 
     /**
-     * Appends the {@link #text()} to {@code destination}, which grows as it does for any append, without making the
-     * text's {@code String} where this pointer does not hold it.
-     *
-     * @throws NullPointerException if {@code destination} is null
-     */
-    public void writeText(StringBuilder destination) {
-        Objects.requireNonNull(destination, "destination");
-        String held = text;
-        if (held != null) {
-            destination.append(held);
-        } else {
-            appendText(destination);
-        }
-    }
-
-    private void appendText(StringBuilder destination) {
-        for (String token : tokens) {
-            destination.append('/');
-            int run = 0;
-            for (int i = 0; i < token.length(); i++) {
-                char c = PointerScanner.charAt(token, i);
-                if (c == '~' || c == '/') {
-                    destination.append(token, run, i).append('~').append(c == '~' ? '0' : '1');
-                    run = i + 1;
-                }
-            }
-            destination.append(token, run, token.length());
-        }
-    }
-
-    /**
-     * The octets of the text in UTF-8: what {@link #writeText(byte[], int)} writes.
+     * The octets of the text in UTF-8: what a {@link JsonPointerFormat} of the text form writes into a {@code byte[]}.
      *
      * @throws ArithmeticException if they are more than {@link Integer#MAX_VALUE}
      */
     public int textOctets() {
-        return Math.toIntExact(countText());
-    }
-
-    /** In a {@code long}: the tokens may share one {@code String}, so a small pointer's text may be past an int. */
-    private long countText() {
-        long octets = 0;
-        for (String token : tokens) {
-            octets += 1 + Utf8.length(token);
-            for (int i = 0; i < token.length(); i++) {
-                char c = PointerScanner.charAt(token, i);
-                if (c == '~' || c == '/') {
-                    octets++;
-                }
-            }
-        }
-        return octets;
-    }
-
-    /**
-     * Writes the {@link #text()} in UTF-8 into {@code destination} from {@code offset}.
-     *
-     * @return the index after the last octet written, {@code offset + textOctets()}
-     * @throws IndexOutOfBoundsException if {@code destination} holds fewer octets from {@code offset} than the text
-     *         is written in, as every array does where they are more than {@link Integer#MAX_VALUE}, before anything is
-     *         written
-     * @throws NullPointerException if {@code destination} is null
-     */
-    public int writeText(byte[] destination, int offset) {
-        if (!roomForAny(Objects.requireNonNull(destination, "destination"), offset, MAX_TEXT_OCTETS)) {
-            Objects.checkFromIndexSize(offset, countText(), destination.length);
-        }
-        int at = offset;
-        for (String token : tokens) {
-            destination[at++] = '/';
-            for (int i = 0; i < token.length(); i++) {
-                char c = PointerScanner.charAt(token, i);
-                if (c < 0x80) {
-                    if (c == '~' || c == '/') {
-                        destination[at++] = '~';
-                        destination[at++] = (byte) (c == '~' ? '0' : '1');
-                    } else {
-                        destination[at++] = (byte) c;
-                    }
-                } else {
-                    int codePoint = c;
-                    if (Character.isHighSurrogate(c)) {
-                        codePoint = Character.toCodePoint(c, PointerScanner.charAt(token, ++i));
-                    }
-                    at = writeUtf8(codePoint, destination, at);
-                }
-            }
-        }
-        return at;
-    }
-
-    /** The code point beyond ASCII in UTF-8 at {@code at}; the index after it. */
-    private static int writeUtf8(int codePoint, byte[] destination, int at) {
-        if (codePoint < 0x800) {
-            destination[at++] = (byte) (0xC0 | codePoint >> 6);
-        } else {
-            if (codePoint < 0x10000) {
-                destination[at++] = (byte) (0xE0 | codePoint >> 12);
-            } else {
-                destination[at++] = (byte) (0xF0 | codePoint >> 18);
-                destination[at++] = (byte) (0x80 | codePoint >> 12 & 0x3F);
-            }
-            destination[at++] = (byte) (0x80 | codePoint >> 6 & 0x3F);
-        }
-        destination[at++] = (byte) (0x80 | codePoint & 0x3F);
-        return at;
+        return Math.toIntExact(PointerText.countText(tokens));
     }
 
     /**
@@ -579,124 +261,18 @@ public final class JsonPointer {
      */
     public String fragment() {
         byte[] octets = new byte[fragmentOctets()];
-        encodeFragment(octets, 0);
+        PointerText.encodeFragment(tokens, octets, 0);
         return new String(octets, StandardCharsets.ISO_8859_1);
     }
 
     /**
-     * The octets of the {@link #fragment()}, each an ASCII character: what {@link #writeFragment} writes.
+     * The octets of the {@link #fragment()}, each an ASCII character: what a {@link JsonPointerFormat} of the fragment
+     * form writes into a {@code byte[]}.
      *
      * @throws ArithmeticException if they are more than {@link Integer#MAX_VALUE}
      */
     public int fragmentOctets() {
-        return Math.toIntExact(countFragment());
-    }
-
-    private long countFragment() {
-        long octets = 0;
-        for (String token : tokens) {
-            octets++;
-            for (int i = 0; i < token.length(); i++) {
-                char c = PointerScanner.charAt(token, i);
-                if (c < 0x80) {
-                    octets += c == '~' || c == '/' ? 2 : PointerScanner.admitted(c) ? 1 : 3;
-                } else if (c < 0x800) {
-                    octets += 6;
-                } else if (Character.isHighSurrogate(c)) {
-                    octets += 12;
-                    i++;
-                } else {
-                    octets += 9;
-                }
-            }
-        }
-        return octets;
-    }
-
-    /**
-     * Writes the {@link #fragment()} as ASCII octets into {@code destination} from {@code offset}.
-     *
-     * @return the index after the last octet written, {@code offset + fragmentOctets()}
-     * @throws IndexOutOfBoundsException if {@code destination} holds fewer octets from {@code offset} than the fragment
-     *         is written in, as every array does where they are more than {@link Integer#MAX_VALUE}, before anything is
-     *         written
-     * @throws NullPointerException if {@code destination} is null
-     */
-    public int writeFragment(byte[] destination, int offset) {
-        if (!roomForAny(Objects.requireNonNull(destination, "destination"), offset, MAX_FRAGMENT_OCTETS)) {
-            Objects.checkFromIndexSize(offset, countFragment(), destination.length);
-        }
-        return encodeFragment(destination, offset);
-    }
-
-    private int encodeFragment(byte[] destination, int offset) {
-        int at = offset;
-        for (String token : tokens) {
-            destination[at++] = '/';
-            for (int i = 0; i < token.length(); i++) {
-                char c = PointerScanner.charAt(token, i);
-                if (c < 0x80) {
-                    if (c == '~' || c == '/') {
-                        destination[at++] = '~';
-                        destination[at++] = (byte) (c == '~' ? '0' : '1');
-                    } else if (PointerScanner.admitted(c)) {
-                        destination[at++] = (byte) c;
-                    } else {
-                        at = writePercent(c, destination, at);
-                    }
-                } else {
-                    int codePoint = c;
-                    if (Character.isHighSurrogate(c)) {
-                        codePoint = Character.toCodePoint(c, PointerScanner.charAt(token, ++i));
-                    }
-                    at = writePercentUtf8(codePoint, destination, at);
-                }
-            }
-        }
-        return at;
-    }
-
-    /** {@link #writeUtf8}'s octets, each percent-encoded. */
-    private static int writePercentUtf8(int codePoint, byte[] destination, int at) {
-        if (codePoint < 0x800) {
-            at = writePercent(0xC0 | codePoint >> 6, destination, at);
-        } else {
-            if (codePoint < 0x10000) {
-                at = writePercent(0xE0 | codePoint >> 12, destination, at);
-            } else {
-                at = writePercent(0xF0 | codePoint >> 18, destination, at);
-                at = writePercent(0x80 | codePoint >> 12 & 0x3F, destination, at);
-            }
-            at = writePercent(0x80 | codePoint >> 6 & 0x3F, destination, at);
-        }
-        return writePercent(0x80 | codePoint & 0x3F, destination, at);
-    }
-
-    /**
-     * Whether {@code destination} has room from {@code offset} for any text of these tokens' lengths, at
-     * {@code perUnit} octets for each UTF-16 unit, so that a writer counts its octets only where it may not.
-     */
-    private boolean roomForAny(byte[] destination, int offset, int perUnit) {
-        if (offset < 0 || offset > destination.length) {
-            return false;
-        }
-        // Taken from the room and left once there is none: the sum over every token may be past a long, and one token's
-        // octets alone past an int.
-        long room = destination.length - offset;
-        for (String token : tokens) {
-            room -= 1 + (long) perUnit * token.length();
-            if (room < 0) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static int writePercent(int octet, byte[] destination, int at) {
-        destination[at] = '%';
-        destination[at + 1] = HEX[octet >> 4];
-        destination[at + 2] = HEX[octet & 0xF];
-        return at + 3;
+        return Math.toIntExact(PointerText.countFragment(tokens));
     }
 
     /** Equal where {@code other} is a pointer of the same tokens in the same order. */

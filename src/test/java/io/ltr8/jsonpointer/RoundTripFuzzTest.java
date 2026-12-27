@@ -27,6 +27,8 @@ import org.junit.jupiter.api.Test;
 class RoundTripFuzzTest {
 
     private static final int CASES = 20_000;
+    private static final JsonPointerFormat TEXT = JsonPointerFormat.STANDARD;
+    private static final JsonPointerFormat FRAGMENT = JsonPointerFormat.FRAGMENT;
 
     /** Characters of every kind the writers treat apart: escaped, admitted, percent-encoded, and every UTF-8 length. */
     private static final int[] CODE_POINTS = {'a', 'Z', '0', '1', '-', '~', '/', '%', '#', ' ', '"', '\\', '?', ':',
@@ -53,31 +55,34 @@ class RoundTripFuzzTest {
             }
             JsonPointer pointer = JsonPointer.of(tokens);
             String text = pointer.text();
-            assertEquals(pointer, JsonPointer.parse(text), text);
-            assertEquals(tokens, JsonPointer.parse(new StringBuilder(text)).tokens(), text);
+            assertEquals(pointer, TEXT.readJsonPointer(text), text);
+            assertEquals(tokens, TEXT.readJsonPointer(new StringBuilder(text)).tokens(), text);
 
             StringBuilder appended = new StringBuilder("x");
-            pointer.writeText(appended);
+            TEXT.write(appended, pointer);
             assertEquals("x" + text, appended.toString());
 
             byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
             assertEquals(utf8.length, pointer.textOctets(), text);
             byte[] written = new byte[utf8.length + 2];
-            assertEquals(1 + utf8.length, pointer.writeText(written, 1));
-            assertEquals(pointer, JsonPointer.parse(written, 1, 1 + utf8.length), text);
+            assertEquals(1 + utf8.length, TEXT.write(written, 1, pointer));
+            assertEquals(pointer, TEXT.readJsonPointer(written, 1, 1 + utf8.length), text);
             byte[] roomy = new byte[9 * text.length() + 16];
-            assertEquals(3 + utf8.length, pointer.writeText(roomy, 3));
-            assertEquals(pointer, JsonPointer.parse(roomy, 3, 3 + utf8.length), text);
-            assertEquals(3 + pointer.fragmentOctets(), pointer.writeFragment(roomy, 3));
-            assertEquals(pointer, JsonPointer.parseFragment(roomy, 3, 3 + pointer.fragmentOctets()), text);
+            assertEquals(3 + utf8.length, TEXT.write(roomy, 3, pointer));
+            assertEquals(pointer, TEXT.readJsonPointer(roomy, 3, 3 + utf8.length), text);
+            assertEquals(3 + pointer.fragmentOctets(), FRAGMENT.write(roomy, 3, pointer));
+            assertEquals(pointer, FRAGMENT.readJsonPointer(roomy, 3, 3 + pointer.fragmentOctets()), text);
 
             String fragment = pointer.fragment();
-            assertEquals(pointer, JsonPointer.parseFragment(fragment), fragment);
+            assertEquals(pointer, FRAGMENT.readJsonPointer(fragment), fragment);
             assertEquals(fragment.length(), pointer.fragmentOctets());
             byte[] ascii = new byte[fragment.length() + 2];
-            assertEquals(1 + fragment.length(), pointer.writeFragment(ascii, 1));
+            assertEquals(1 + fragment.length(), FRAGMENT.write(ascii, 1, pointer));
             assertEquals(fragment, new String(ascii, 1, fragment.length(), StandardCharsets.US_ASCII));
-            assertEquals(pointer, JsonPointer.parseFragment(ascii, 1, 1 + fragment.length()), fragment);
+            StringBuilder fragmentAppended = new StringBuilder("#");
+            FRAGMENT.write(fragmentAppended, pointer);
+            assertEquals("#" + fragment, fragmentAppended.toString());
+            assertEquals(pointer, FRAGMENT.readJsonPointer(ascii, 1, 1 + fragment.length()), fragment);
         }
     }
 }

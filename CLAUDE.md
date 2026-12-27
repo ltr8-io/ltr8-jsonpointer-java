@@ -45,9 +45,12 @@ message names is that repository's (`litterat/ltr8-io-tson-java#N`).
 
 **The value is the library's own `JsonPointer`.** The JDK has no type for a JSON Pointer: `java.net.URI` hands back a
 fragment as text, and nothing in the JDK reads it to tokens. `JsonPointer` is immutable and equal by its tokens, and
-holds the functions over it as its static members. `JsonPointer.parser()` and `fragmentParser()` build a
-`JsonPointerParser<T>`, whose builder binds the caller's functions (`reading`): a `JsonPointerValue` that folds the
-tokens and a `JsonPointerRefusal` that answers a refusal. A parser takes them nowhere else.
+holds §4's functions over a token as its static members. `JsonPointerFormat` reads it and writes it, in the text form or
+the fragment form, a named option, and is made by `JsonPointerFormat.builder()`: `STANDARD` and `FRAGMENT` are the two
+of no other option. Its builder takes a `JsonPointerFormat.ReadRefusal` and a `JsonPointerFormat.WriteRefusal`, nested
+in the format, which answer the exception a refusal throws and never a value; a read takes the caller's
+`JsonPointerValue`, which folds the tokens, at the read itself. This shape is an experiment
+(ltr8-io/ltr8-io-standards#99), on the branch `experiment/format`, and not settled at the hub.
 
 ## Build
 
@@ -55,7 +58,7 @@ tokens and a `JsonPointerRefusal` that answers a refusal. A parser takes them no
 scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
 ./gradlew test --tests "io.ltr8.jsonpointer.<a test class>"
-./gradlew parseAllocation        # what each parse allocates, in the interpreter; `test` runs it
+./gradlew parseAllocation        # what each read and write allocates, in the interpreter; `build` runs it
 ./gradlew publishToMavenLocal    # unsigned, and needs no key
 scripts/check-line-length.sh     # lines this working tree adds over 125 characters
 ```
@@ -174,20 +177,38 @@ Each is easy to break silently; the test that holds it is named.
 - **The whole text is judged before any token is walked.** `PointerScanner` makes two passes, so a refused text is
   never handed to a caller's `JsonPointerValue`, whose `start()` is not called for it either, and a pointer's array is
   sized once (`CallerFunctionsTest.aRefusedTextIsNeverHandedAToken`).
-- **A parser holds no value it folds.** The start is the parse's argument, or the value function's `start()`, called
-  once a parse given none; a start bound to the parser would be shared by every parse and every thread
-  (`CallerFunctionsTest.aParseGivenNoStartBeginsFromAFreshValueOfTheValueFunction`, `aParseGivenAStartBeginsFromIt`).
+- **A format holds no value it folds, and no value function.** The start is the read's argument, or the value
+  function's `start()`, called once a read given none; a start bound to the format would be shared by every read and
+  every thread (`CallerFunctionsTest.aReadGivenNoStartBeginsFromAFreshValueOfTheValueFunction`,
+  `aReadGivenAStartBeginsFromIt`, `PublicSurfaceTest.theValueFunctionIsGivenAtTheReadAndTheRefusalsToTheBuilder`).
 - **`JsonPointerValue.pointer()` is recognised by identity** and the pointer built directly, its array sized once;
   folded through `child` it would copy the array at each token. The two agree, from every start, null included: a
-  parse of the empty pointer answers its start, whatever the value function
-  (`CallerFunctionsTest.thePointerValueAgreesWithAFoldThroughItsOwnMethodsFromEveryStart`,
-  `thePointerValueReadsThePointerAfterItsStartsTokens`, `JsonPointerParseAllocationTest`).
-- **`tryParse` folds with the parser's value function and never calls its refusal**, which might throw, and
-  `isValid` calls neither (`CallerFunctionsTest.tryParseFoldsWithTheBoundValueAndNeverCallsTheBoundRefusal`,
-  `isValidCallsNeitherFunction`).
-- **`reading` copies the builder, and leaves the one it is called on as it was**: a builder changed in place to
-  `Builder<U>` would leave a `Builder<T>` reference that builds a parser of `U`, unchecked
-  (`CallerFunctionsTest.readingLeavesTheBuilderItIsCalledOnAsItWas`).
+  read of the empty pointer answers its start, whatever the value function, and throws where that is null
+  (`FormatTest.thePointerValueAgreesWithAFoldThroughItsOwnMethods`,
+  `CallerFunctionsTest.thePointerValueReadsThePointerAfterItsStartsTokens`, `FormatParseAllocationTest`).
+- **A `tryRead` and `isValid` never call the refusal, nor make an exception**, and `isValid` calls no value function
+  (`FormatTest.neitherATryReadNorTheCheckCallsTheRefusal`).
+- **No read answers null.** A fold whose last value is null throws a `NullPointerException` from `readValue` and
+  `tryReadValue` alike, so that an empty `tryRead` is a refusal alone
+  (`FormatTest.theValueFunctionIsGivenAtTheReadAndCalledOnlyForATextAdmitted`,
+  `CallerFunctionsTest.aFoldWhoseLastValueIsNullThrowsFromAReadAndATryRead`).
+- **Every refusal method is handed the format that refused**, after what was read or written and before why, and
+  every figure is a `long`; an accessor of an option answers what holds in the format, the default included, and a
+  `length` is handed its bound, though the format answers it too
+  (`FormatTest.eachRefusalIsToldWhyAndWhereAndItsAnswerIsThrown`, `HubVectorsTest`'s `handed`,
+  `FormatTest.theBuilderHasTheFormsBoundsAndRefusesWhatNoFormatHas`).
+- **Every index is into the text as given**, not from a range's start
+  (`FormatTest.everyIndexIsIntoTheTextAsGivenAndNotFromTheRange`).
+- **`isWritable` is true exactly where the write writes**, and a pointer read is one written, but for a fragment read
+  under a `minLength` in more code points than its fewest encodings
+  (`FormatTest.aPointerReadIsWrittenSaveAFragmentWrittenShorterThanItsMinLength`, `HubVectorsTest`'s `writable`).
+- **A refusal answers the exception to throw, and the format throws it**; one that answers null is a
+  `NullPointerException`, never a value (`FormatTest.eachRefusalIsToldWhyAndWhereAndItsAnswerIsThrown`,
+  `FormatTest.aRefusalThatAnswersNullIsThrownAsANullPointerException`).
+- **A write appends what the same format reads back as the same pointer, and refuses where that read would**, the
+  text's length judged as a read judges it and nothing appended or written when refused
+  (`FormatTest.aWriteIsReadBackOrRefusedAsTheReadRefusesItsText`, `HubVectorsTest`'s `written` cases through every
+  format a case gives).
 - **A text's length is judged before anything else of it**, and is its code points, a lone surrogate one; of octets,
   the code points they decode to, each maximal subpart of an ill-formed sequence one. Every bound is the library's
   own, so none is counted in octets. ltr8-unicode-units' `CodePoints.isShorterThan` and `CodePoints.isLongerThan`
@@ -197,8 +218,8 @@ Each is easy to break silently; the test that holds it is named.
   `HubVectorsTest`'s `choice-length-limit`).
 - **No text of more than twice its bound in UTF-16 units, or four times in octets, is read**, so a refusal's cost
   does not grow with the text (`LengthBoundTest.noCharacterIsReadOfATextOfMoreThanTwiceTheBound`).
-- **`JsonPointer`'s reads are those of a `JsonPointerParser` of the defaults**, and the README's table states the
-  defaults and the greatest bounds (`HubVectorsTest`, `LengthBoundTest.theReadmeStatesTheBounds`).
+- **`STANDARD` and `FRAGMENT` are the formats of the defaults**, and the README's table states the defaults and the
+  greatest bounds (`HubVectorsTest`, `LengthBoundTest.theReadmeStatesTheBounds`).
 - **The refusal is the first in text order of the lowest layer that refuses**: the fragment's grammar (`CHARACTER`,
   `PERCENT`), then the encoding (`ENCODING`), then the pointer (`START`, `ESCAPE`). `Reason` declares them in that
   order (`TextParseTest.theEncodingIsJudgedBeforeThePointer`, `TextParseTest.theFirstRefusalOfThePointerIsGiven`,
@@ -208,21 +229,24 @@ Each is easy to break silently; the test that holds it is named.
   (`TextParseTest.aRangeIsReadInPlaceAndItsIndicesAreIntoTheBuffer`, `TextParseTest.theRefusalOverOctetsCountsOctets`).
 - **Escapes are read from left to right**, so `~01` is the token `~1`, as §4 requires; a `~` is written before a `/`
   is (`TextParseTest.escapesAreReadLeftToRightSoTildeZeroOneIsTildeOne`, `ValueTest.theTextEscapesTildeBeforeSlash`).
-- **A pointer is a sequence of code points.** A lone surrogate in a `CharSequence` and octets that are not
-  well-formed UTF-8 are refused as `ENCODING`, and `of` and `child` refuse a token holding a lone surrogate, so every
-  text written is well-formed UTF-8 (`TextParseTest.aLoneSurrogateIsRefusedAtItselfWhereverItIs`,
-  `ValueTest.aTokenMustBeAStringOfCodePoints`). The scan hands the judgement to ltr8-unicode-units at the first
-  surrogate, or the first octet beyond ASCII, and the rest is judged whole from there, so no surrogate or octet after
-  it is a `/` or a `~`. The fragment judges the octets its percent-encodings stand for one at a time, as each is
-  decoded, by the Unicode Standard's Table 3-7 in `PointerScanner`: ltr8-unicode-units judges octets in an array,
-  and a fragment's are not in one (`HubVectorsTest`'s `percent-utf8`, `OracleFuzzTest`).
+- **A pointer is a sequence of code points.** A lone surrogate in a `CharSequence` and octets that are not well-formed
+  UTF-8 are refused as `ENCODING`, `of` and `child` refuse a token holding a lone surrogate, and a write of tokens
+  refuses one through its refusal's `unwritable`, `LONE_SURROGATE` of `JsonPointerTextException.Reason`, so every text
+  written is well-formed UTF-8 (`TextParseTest.aLoneSurrogateIsRefusedAtItselfWhereverItIs`,
+  `ValueTest.aTokenMustBeAStringOfCodePoints`, `FormatTest.aWriteByTokensTakesWhatAReadHandsAValueFunctionAndNoMore`).
+  The scan hands the judgement to ltr8-unicode-units at the first surrogate, or the first octet beyond ASCII, and the
+  rest is judged whole from there, so no surrogate or octet after it is a `/` or a `~`. The fragment judges the octets
+  its percent-encodings stand for one at a time, as each is decoded, by the Unicode Standard's Table 3-7 in
+  `PointerScanner`: ltr8-unicode-units judges octets in an array, and a fragment's are not in one (`HubVectorsTest`'s
+  `percent-utf8`, `OracleFuzzTest`).
 - **The fragment is RFC 3986's `fragment` without the `#`**, ASCII alone, and a fragment is written with the fewest
   percent-encodings, in upper case (`FragmentParseTest.theHashIsNotPartOfTheFragment`,
   `FragmentParseTest.theFragmentIsWrittenWithTheFewestEncodingsInUpperCase`).
 - **An array index's value is at most 2^53 - 1**, the greatest integer every port holds exactly; past it, and for a
   token that is no index, it is -1 (`ArrayIndexTest.theValueIsFromZeroToTwoToTheFiftyThreeLessOne`).
-- **A writer into a `byte[]` refuses an array too short before writing anything**
-  (`ValueTest.aWriterRefusesAnArrayTooShortBeforeWritingAnything`).
+- **A write into a `byte[]` refuses an array too short before writing anything**
+  (`ValueTest.aWriterRefusesAnArrayTooShortBeforeWritingAnything`,
+  `FormatTest.aByteWriteRefusesADestinationTooShortBeforeWritingAnything`).
 - **Octets are counted in a `long`**: a pointer's tokens may share one `String`, so a small pointer's text may be past
   an int. There `textOctets()`, `fragmentOctets()` and `fragment()` throw `ArithmeticException`, and a writer refuses
   before writing anything (`ValueTest.aTextPastAnIntIsNeverMiscountedNorBegun`,
@@ -234,20 +258,29 @@ Each is easy to break silently; the test that holds it is named.
   (`CharacterReadTest`, over the sources).
 - **A refusal holds nothing of the text** (ltr8-io/ltr8-io-standards#64): no message, field, accessor or cause holds a
   character or octet of it or a value made from it, so that it is safe to log; a message states the reason and the
-  index, or the bound. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path: a new path
-  is a new row.
-- **No method of `JsonPointerRefusal` has a default**: one that threw would compile as a lambda and then throw at a
-  text past the default length bound. `JsonPointerRefusal.of` takes one lambda a kind. `PublicSurfaceTest` and
-  `CallerFunctionsTest.aRefusalOfLambdasNeverThrowsForALongText`. Nor has `JsonPointerValue`: a `start()` that
+  index, or the bound. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path: a new path is
+  a new row. A write's `length` is handed no value and no text, of every write; its `syntax`, of a `String` alone, the
+  caller's own text; and its `unwritable`, of tokens alone, the reason alone. The library's own keeps none of it
+  (`RefusalHoldsNothingOfTheTextTest.noWriteRefusalHoldsAPieceOfTheValue`,
+  `FormatTest.eachRefusalIsToldWhyAndWhereAndItsAnswerIsThrown`, `HubVectorsTest`'s written cases).
+- **A read's refusal is handed the very sequence the read was given**, with the range; of octets, a view made for
+  the call (`FormatTest.aReadsRefusalIsHandedTheVerySequenceTheReadWasGiven`). A `length` is handed the count,
+  counted only for the refusal (`FormatTest.eachRefusalIsToldWhyAndWhereAndItsAnswerIsThrown`,
+  `LengthBoundTest.noCharacterIsReadOfATextOfMoreThanTwiceTheBound`, which reads through a `tryRead` and `isValid`).
+- **No method of `ReadRefusal` or `WriteRefusal` has a default**: a caller answers every kind, and a length refusal is
+  never left to a default the caller did not see
+  (`FormatSurfaceTest.theRefusalsAnswerAnExceptionForEachKindAndHaveNoDefault`,
+  `CallerFunctionsTest.aHeldRefusalAnswersALongTextAndNothingIsFolded`). Nor has `JsonPointerValue`: a `start()` that
   answered null by default would compile a fold as a lambda that then answers null for the empty pointer.
   `JsonPointerValue.of` takes a lambda of each (`PublicSurfaceTest`).
-- **The public surface is the one the hub's `docs/surface.md` names**, and nothing else is public, the module
+- **The public surface is the one the hub's `docs/surface.md` names**, but for this experiment's format, which the hub
+  does not yet name, and nothing else is public, the module
   requiring `java.base` and `io.ltr8.unicode.units` alone, neither transitively (`PublicSurfaceTest`). A member added
   or renamed is a change at the hub first.
-- **A parse allocates at most what the README states**, measured in the interpreter, each figure a ceiling, zero held
-  to zero (`JsonPointerParseAllocationTest`, run by `parseAllocation`): a figure guards against a regression, and a
-  JDK that allocates less has made none. The value it is measured against makes each token as the parse does,
-  through the JDK's own decoder where the parse uses it, whose allocation differs between JDK versions, so that it
+- **A read or a write allocates at most what the README states**, measured in the interpreter, each figure a ceiling,
+  zero held to zero (`FormatParseAllocationTest`, run by `parseAllocation`): a figure guards against a regression, and
+  a JDK that allocates less has made none. The value it is measured against makes each token as the read does,
+  through the JDK's own decoder where the read uses it, whose allocation differs between JDK versions, so that it
   cancels. The figures are of one object layout, which `parseAllocation` sets, since JDK 27's
   default differs (24 takes the flag only with experimental options unlocked), and a thrown refusal's of a stack made
   up to a fixed depth, since the runner's is not. A refusal's message is built by concatenation, never

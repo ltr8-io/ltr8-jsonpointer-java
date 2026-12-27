@@ -29,20 +29,28 @@ import java.util.List;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 
-/** The value: its tokens, equality, parent and child, and its two forms written. */
+/** The value: its tokens, equality, parent and child, and its two forms written by the widest formats. */
 class ValueTest {
+
+    private static final JsonPointerFormat TEXT_READ = JsonPointerFormat.STANDARD;
+    private static final JsonPointerFormat FRAGMENT_READ = JsonPointerFormat.FRAGMENT;
+
+    /** Formats of no bound a test reaches, so that a long pointer is written as it is. */
+    private static final JsonPointerFormat TEXT = JsonPointerFormat.builder().maxLength(8_192).build();
+    private static final JsonPointerFormat FRAGMENT = JsonPointerFormat.builder()
+            .form(JsonPointerFormat.Form.FRAGMENT).maxLength(65_536).build();
 
     @Test
     void aPointerIsEqualByItsTokensWhateverItWasReadFrom() {
         JsonPointer pointer = JsonPointer.of("a/b", "~", "");
-        assertEquals(pointer, JsonPointer.parse("/a~1b/~0/"));
-        assertEquals(pointer, JsonPointer.parseFragment("/a~1b/%7E0/"));
-        assertEquals(pointer.hashCode(), JsonPointer.parse("/a~1b/~0/").hashCode());
+        assertEquals(pointer, TEXT_READ.readJsonPointer("/a~1b/~0/"));
+        assertEquals(pointer, FRAGMENT_READ.readJsonPointer("/a~1b/%7E0/"));
+        assertEquals(pointer.hashCode(), TEXT_READ.readJsonPointer("/a~1b/~0/").hashCode());
         assertNotEquals(JsonPointer.of("a"), JsonPointer.of("a", ""));
         assertNotEquals(JsonPointer.EMPTY, JsonPointer.of(""));
         assertNotEquals(JsonPointer.of("a"), JsonPointer.of("b"));
         assertNotEquals(JsonPointer.of("a", "b"), JsonPointer.of("b", "a"));
-        assertNotEquals(JsonPointer.parse("/a/b"), JsonPointer.parse("/a~1b"));
+        assertNotEquals(TEXT_READ.readJsonPointer("/a/b"), TEXT_READ.readJsonPointer("/a~1b"));
     }
 
     @Test
@@ -60,7 +68,7 @@ class ValueTest {
 
     @Test
     void theTokensAreCountedAndReachedByIndex() {
-        JsonPointer pointer = JsonPointer.parse("/a/b/c");
+        JsonPointer pointer = TEXT_READ.readJsonPointer("/a/b/c");
         assertEquals(3, pointer.size());
         assertEquals("b", pointer.token(1));
         assertThrows(IndexOutOfBoundsException.class, () -> pointer.token(3));
@@ -78,11 +86,11 @@ class ValueTest {
 
     @Test
     void theParentDropsTheLastTokenAndTheChildAddsOne() {
-        JsonPointer pointer = JsonPointer.parse("/a/b");
+        JsonPointer pointer = TEXT_READ.readJsonPointer("/a/b");
         assertEquals(JsonPointer.of("a"), pointer.parent());
         assertSame(JsonPointer.EMPTY, pointer.parent().parent());
         assertThrows(IllegalStateException.class, JsonPointer.EMPTY::parent);
-        assertEquals(JsonPointer.parse("/a/b/c~1d"), pointer.child("c/d"));
+        assertEquals(TEXT_READ.readJsonPointer("/a/b/c~1d"), pointer.child("c/d"));
         assertEquals("/a/b", pointer.text());
         assertEquals(JsonPointer.of(""), JsonPointer.EMPTY.child(""));
     }
@@ -98,7 +106,7 @@ class ValueTest {
     @Test
     void aWholeStringParsedIsHeldAsTheText() {
         String text = "/a/b";
-        assertSame(text, JsonPointer.parse(text).text());
+        assertSame(text, TEXT_READ.readJsonPointer(text).text());
     }
 
     @Test
@@ -107,7 +115,7 @@ class ValueTest {
         byte[] expected = pointer.text().getBytes(StandardCharsets.UTF_8);
         assertEquals(expected.length, pointer.textOctets());
         byte[] out = new byte[expected.length + 4];
-        assertEquals(2 + expected.length, pointer.writeText(out, 2));
+        assertEquals(2 + expected.length, TEXT.write(out, 2, pointer));
         assertArrayEquals(expected, Arrays.copyOfRange(out, 2, 2 + expected.length));
     }
 
@@ -116,7 +124,7 @@ class ValueTest {
         JsonPointer pointer = JsonPointer.of("a b", "é", "~/");
         assertEquals("/a%20b/%C3%A9/~0~1", pointer.fragment());
         byte[] out = new byte[pointer.fragmentOctets() + 1];
-        assertEquals(out.length, pointer.writeFragment(out, 1));
+        assertEquals(out.length, FRAGMENT.write(out, 1, pointer));
         assertEquals(pointer.fragment(), new String(out, 1, out.length - 1, StandardCharsets.US_ASCII));
     }
 
@@ -128,8 +136,9 @@ class ValueTest {
         for (JsonPointer pointer : List.of(JsonPointer.of("a"), JsonPointer.of("abc"), JsonPointer.of("~"),
                 JsonPointer.of("%"), JsonPointer.of("é"), JsonPointer.of("€"), JsonPointer.of("😀"),
                 JsonPointer.of("", "", ""), JsonPointer.of("€", "", "a~", "😀%"))) {
-            assertRefusesEveryShorterArray(pointer, pointer::writeText, pointer.textOctets());
-            assertRefusesEveryShorterArray(pointer, pointer::writeFragment, pointer.fragmentOctets());
+            assertRefusesEveryShorterArray(pointer, (out, at) -> TEXT.write(out, at, pointer), pointer.textOctets());
+            assertRefusesEveryShorterArray(pointer, (out, at) -> FRAGMENT.write(out, at, pointer),
+                    pointer.fragmentOctets());
         }
     }
 
@@ -148,13 +157,19 @@ class ValueTest {
         }
     }
 
+    /**
+     * A format refuses these for their length before a writer is reached, so the writers beneath it are asked
+     * directly: a pointer of any length is still counted and written by them, for {@code text()} and
+     * {@code fragment()}.
+     */
     @Test
     void aTextPastAnIntIsNeverMiscountedNorBegun() {
         // 4,297,065,814 octets, which an int counts as 2,098,518: fewer than the array holds.
         JsonPointer pointer = sharing("€", 1366);
         byte[] out = new byte[2_098_534];
         assertThrows(ArithmeticException.class, pointer::textOctets);
-        assertThrows(IndexOutOfBoundsException.class, () -> pointer.writeText(out, 0));
+        assertThrows(IndexOutOfBoundsException.class, () -> PointerText.writeText(pointer.tokens, out, 0));
+        assertThrows(JsonPointerConstraintException.class, () -> TEXT.write(out, 0, pointer));
         assertArrayEquals(new byte[out.length], out);
     }
 
@@ -165,7 +180,8 @@ class ValueTest {
         byte[] out = new byte[8_389_080];
         assertThrows(ArithmeticException.class, pointer::fragmentOctets);
         assertThrows(ArithmeticException.class, pointer::fragment);
-        assertThrows(IndexOutOfBoundsException.class, () -> pointer.writeFragment(out, 0));
+        assertThrows(IndexOutOfBoundsException.class, () -> PointerText.writeFragment(pointer.tokens, out, 0));
+        assertThrows(JsonPointerConstraintException.class, () -> FRAGMENT.write(out, 0, pointer));
         assertArrayEquals(new byte[out.length], out);
     }
 
@@ -174,7 +190,7 @@ class ValueTest {
         // 9 octets a character of a token this long is 2,147,483,655, which an int holds as less than none.
         JsonPointer pointer = JsonPointer.of("a".repeat(238_609_295));
         byte[] out = new byte[64];
-        assertThrows(IndexOutOfBoundsException.class, () -> pointer.writeFragment(out, 0));
+        assertThrows(IndexOutOfBoundsException.class, () -> PointerText.writeFragment(pointer.tokens, out, 0));
         assertArrayEquals(new byte[out.length], out);
     }
 
@@ -195,7 +211,7 @@ class ValueTest {
     @Test
     void theTextIsAppendedToABuilder() {
         StringBuilder out = new StringBuilder("ref=");
-        JsonPointer.of("a/b", "", "~").writeText(out);
+        TEXT.write(out, JsonPointer.of("a/b", "", "~"));
         assertEquals("ref=/a~1b//~0", out.toString());
     }
 }

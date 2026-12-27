@@ -16,13 +16,14 @@
 package io.ltr8.jsonpointer;
 
 /**
- * A refusal of a text by a parse, of one of two kinds: a {@link JsonPointerSyntaxException}, where the text is no JSON
- * Pointer in the form read, or a {@link JsonPointerConstraintException}, where its length is not one the parser takes.
+ * A refusal of a text by a read or a write, of one of two kinds: a {@link JsonPointerSyntaxException}, where the text
+ * is no JSON Pointer in the form read, or a {@link JsonPointerConstraintException}, where its length is not one the
+ * format takes. The name is the released one, though a format both reads and writes.
  * A caller may catch this and switch over the kind, with no {@code default}, or catch {@code IllegalArgumentException}:
  *
  * <pre>{@code
  * try {
- *     JsonPointer.parse(text);
+ *     JsonPointerFormat.STANDARD.readJsonPointer(text);
  * } catch (JsonPointerParserException e) {
  *     switch (e) {
  *         case JsonPointerSyntaxException syntax -> fixTheText(syntax.reason(), syntax.index());

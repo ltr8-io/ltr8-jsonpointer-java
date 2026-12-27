@@ -15,6 +15,8 @@
  */
 package io.ltr8.jsonpointer;
 
+import static io.ltr8.jsonpointer.JsonPointerFormat.FRAGMENT;
+import static io.ltr8.jsonpointer.JsonPointerFormat.STANDARD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -45,11 +47,10 @@ class RefusalHoldsNothingOfTheTextTest {
 
     private static final JsonPointerValue<Object> SAME = JsonPointerValue.of(() -> "", (value, token, from, to) -> value);
 
-    /** A refused text, read in the fragment form or not, by a parser with options or by none. */
-    private record Refused(boolean fragment, JsonPointerParser.Builder<JsonPointer> options, String text,
-            byte[] octets) {
+    /** A refused text, read in the fragment form or not, by a format with options or by none. */
+    private record Refused(boolean fragment, JsonPointerFormat.Builder options, String text, byte[] octets) {
 
-        Refused(boolean fragment, JsonPointerParser.Builder<JsonPointer> options, String text) {
+        Refused(boolean fragment, JsonPointerFormat.Builder options, String text) {
             this(fragment, options, text, text.getBytes(StandardCharsets.UTF_8));
         }
     }
@@ -65,8 +66,8 @@ class RefusalHoldsNothingOfTheTextTest {
             new Refused(false, null, "/QZ\uD800XW", null),
             new Refused(false, null, null, new byte[] {'/', 'Q', 'Z', (byte) 0xC3, 'X', 'W'}),
             new Refused(false, null, "/QZX/" + "W".repeat(2_000)),
-            new Refused(false, JsonPointer.parser().maxLength(3), "/QZXW"),
-            new Refused(false, JsonPointer.parser().minLength(100), "/QZXW"),
+            new Refused(false, JsonPointerFormat.builder().maxLength(3), "/QZXW"),
+            new Refused(false, JsonPointerFormat.builder().minLength(100), "/QZXW"),
             new Refused(true, null, "/QZ#XW"),
             new Refused(true, null, "/QZ XW"),
             new Refused(true, null, "/QZ%4XW"),
@@ -75,8 +76,8 @@ class RefusalHoldsNothingOfTheTextTest {
             new Refused(true, null, "QZX/WV"),
             new Refused(true, null, "/QZéXW"),
             new Refused(true, null, "/QZX/" + "W".repeat(9_000)),
-            new Refused(true, JsonPointer.fragmentParser().maxLength(3), "/QZXW"),
-            new Refused(true, JsonPointer.fragmentParser().minLength(100), "/QZXW"));
+            new Refused(true, JsonPointerFormat.builder().form(JsonPointerFormat.Form.FRAGMENT).maxLength(3), "/QZXW"),
+            new Refused(true, JsonPointerFormat.builder().form(JsonPointerFormat.Form.FRAGMENT).minLength(100), "/QZXW"));
 
     @Test
     void noRefusalHoldsAPieceOfTheTextOrACause() throws Exception {
@@ -107,7 +108,60 @@ class RefusalHoldsNothingOfTheTextTest {
         }
         assertEquals(EnumSet.allOf(Reason.class), reasons);
         assertEquals(EnumSet.allOf(Constraint.class), constraints);
-        assertEquals(273, refusals);
+        assertEquals(289, refusals);
+    }
+
+    /**
+     * The default write refusal keeps nothing of what a write was asked to write: a pointer, a caller's tokens and a
+     * {@code String}, refused for a length above and below the bound, by a write into a {@code StringBuilder} and into
+     * a {@code byte[]}, in both forms.
+     */
+    @Test
+    void noWriteRefusalHoldsAPieceOfTheValue() throws Exception {
+        List<String> tokens = List.of("QZXWV", "JKQZX");
+        JsonPointer pointer = JsonPointer.of(tokens);
+        int refusals = 0;
+        Set<Constraint> constraints = EnumSet.noneOf(Constraint.class);
+        for (JsonPointerFormat.Form form : JsonPointerFormat.Form.values()) {
+            for (JsonPointerFormat format : List.of(JsonPointerFormat.builder().form(form).maxLength(5).build(),
+                    JsonPointerFormat.builder().form(form).minLength(100).build())) {
+                String text = form == JsonPointerFormat.Form.FRAGMENT ? pointer.fragment() : pointer.text();
+                List<Executable> writes = List.of(
+                        () -> format.write(new StringBuilder(), pointer),
+                        () -> format.write(new byte[64], 0, pointer),
+                        () -> format.write(new StringBuilder(), tokens),
+                        () -> format.write(new StringBuilder(), text));
+                for (Executable write : writes) {
+                    RuntimeException thrown = assertThrows(RuntimeException.class, write);
+                    assertInstanceOf(JsonPointerConstraintException.class, thrown, thrown::getMessage);
+                    assertNull(thrown.getCause(), thrown::getMessage);
+                    constraints.add(((JsonPointerConstraintException) thrown).constraint());
+                    for (String said : said(thrown)) {
+                        assertHoldsNoPiece(text, said);
+                        for (String token : tokens) {
+                            assertHoldsNoPiece(token, said);
+                        }
+                    }
+                    refusals++;
+                }
+            }
+        }
+        assertEquals(EnumSet.allOf(Constraint.class), constraints);
+        assertEquals(16, refusals);
+        // A token the form cannot spell: its refusal holds the reason alone, and no piece of any token.
+        List<String> lone = List.of("QZXWV", "JKQ\uD800ZX");
+        for (JsonPointerFormat format : List.of(STANDARD, FRAGMENT)) {
+            JsonPointerTextException thrown = assertThrows(JsonPointerTextException.class,
+                    () -> format.write(new StringBuilder(), lone));
+            assertNull(thrown.getCause(), thrown::getMessage);
+            assertEquals("the value has no JSON Pointer text: a token holds a surrogate that is not half of a pair",
+                    thrown.getMessage());
+            for (String said : said(thrown)) {
+                for (String token : lone) {
+                    assertHoldsNoPiece(token, said);
+                }
+            }
+        }
     }
 
     /**
@@ -117,26 +171,27 @@ class RefusalHoldsNothingOfTheTextTest {
     @Test
     void anExceptionKeepsNoFieldOfTheText() {
         assertEquals(Set.of("Reason reason", "int index"), fields(JsonPointerSyntaxException.class));
-        assertEquals(Set.of("Constraint constraint", "int bound"), fields(JsonPointerConstraintException.class));
+        assertEquals(Set.of("Constraint constraint", "long bound"), fields(JsonPointerConstraintException.class));
         assertEquals(Set.of(), fields(JsonPointerParserException.class));
+        assertEquals(Set.of("Reason reason"), fields(JsonPointerTextException.class));
     }
 
     @Test
     void aMessageStatesTheReasonAndTheIndexOrTheBoundAlone() {
-        assertEquals("expected '/' at index 0", message(() -> JsonPointer.parse("QZX/WV")));
-        assertEquals("expected '0' or '1' after '~' at index 5", message(() -> JsonPointer.parse("xy/QZ~2X", 2, 8)));
+        assertEquals("expected '/' at index 0", message(() -> STANDARD.readJsonPointer("QZX/WV")));
+        assertEquals("expected '0' or '1' after '~' at index 5", message(() -> STANDARD.readJsonPointer("xy/QZ~2X", 2, 8)));
         byte[] ill = {'x', '/', 'Q', 'Z', (byte) 0xC3, 'X'};
-        assertEquals("expected a Unicode character at index 4", message(() -> JsonPointer.parse(ill, 1, 6)));
-        assertEquals("expected a character of a URI fragment at index 3", message(() -> JsonPointer.parseFragment(
+        assertEquals("expected a Unicode character at index 4", message(() -> STANDARD.readJsonPointer(ill, 1, 6)));
+        assertEquals("expected a character of a URI fragment at index 3", message(() -> FRAGMENT.readJsonPointer(
                 "/QZ#XW")));
         assertEquals("expected two hexadecimal digits after '%' at index 3",
-                message(() -> JsonPointer.parseFragment("/QZ%4XW")));
+                message(() -> FRAGMENT.readJsonPointer("/QZ%4XW")));
         assertEquals("the text is longer than maxLength, 3 code points",
-                message(() -> JsonPointer.parser().maxLength(3).build().parse("/QZXW")));
+                message(() -> JsonPointerFormat.builder().maxLength(3).build().readJsonPointer("/QZXW")));
     }
 
-    private static String message(Executable parse) {
-        return assertThrows(RuntimeException.class, parse).getMessage();
+    private static String message(Executable read) {
+        return assertThrows(RuntimeException.class, read).getMessage();
     }
 
     private static void assertHoldsNoPiece(String text, String said) {
@@ -171,59 +226,48 @@ class RefusalHoldsNothingOfTheTextTest {
 
     /**
      * The text refused by every path: over a {@code String}, a {@code StringBuilder} and a {@code CharBuffer}, ranged
-     * in a longer buffer, and over its octets whole and ranged, by the parse to a pointer and by a parser reading with
-     * the caller's value function, from its start and from one given.
+     * in a longer buffer, and over its octets whole and ranged, by the read to a pointer, by a read with the caller's
+     * value function, from its start and from one given, by {@code readString}, and by a write of the text as a
+     * {@code String}.
      */
     private static List<RuntimeException> refusals(Refused refused) {
         boolean fragment = refused.fragment();
-        JsonPointerParser.Builder<JsonPointer> options = refused.options() != null ? refused.options()
-                : fragment ? JsonPointer.fragmentParser() : JsonPointer.parser();
-        JsonPointerParser<JsonPointer> parser = options.build();
-        JsonPointerParser<Object> folding = options.reading(SAME, JsonPointerRefusal.throwing()).build();
-        List<Executable> parses = new ArrayList<>();
+        JsonPointerFormat format = refused.options() != null ? refused.options().build()
+                : fragment ? JsonPointerFormat.FRAGMENT : JsonPointerFormat.STANDARD;
+        List<Executable> reads = new ArrayList<>();
         String text = refused.text();
         if (text != null) {
             String buffer = "xy" + text + "z";
             int to = 2 + text.length();
-            parses.addAll(List.of(
-                    () -> parser.parse(text),
-                    () -> parser.parse(new StringBuilder(text)),
-                    () -> parser.parse(CharBuffer.wrap(text)),
-                    () -> parser.parse(buffer, 2, to),
-                    () -> folding.parse(text),
-                    () -> folding.parse(new StringBuilder(buffer), 2, to),
-                    () -> folding.parse(text, ""),
-                    () -> folding.parse(buffer, 2, to, "")));
-            if (refused.options() == null) {
-                parses.addAll(fragment ? List.of(
-                        () -> JsonPointer.parseFragment(text),
-                        () -> JsonPointer.parseFragment(buffer, 2, to)) : List.of(
-                        () -> JsonPointer.parse(text),
-                        () -> JsonPointer.parse(buffer, 2, to)));
-            }
+            reads.addAll(List.of(
+                    () -> format.readJsonPointer(text),
+                    () -> format.readJsonPointer(new StringBuilder(text)),
+                    () -> format.readJsonPointer(CharBuffer.wrap(text)),
+                    () -> format.readJsonPointer(buffer, 2, to),
+                    () -> format.readValue(text, SAME),
+                    () -> format.readValue(new StringBuilder(buffer), 2, to, SAME),
+                    () -> format.readValue(text, "", SAME),
+                    () -> format.readValue(buffer, 2, to, "", SAME),
+                    () -> format.readString(text),
+                    () -> format.readString(buffer, 2, to),
+                    () -> format.write(new StringBuilder(), text)));
         }
         byte[] octets = refused.octets();
         if (octets != null) {
             byte[] buffer = new byte[octets.length + 3];
             System.arraycopy(octets, 0, buffer, 2, octets.length);
             int to = 2 + octets.length;
-            parses.addAll(List.of(
-                    () -> parser.parse(octets, 0, octets.length),
-                    () -> parser.parse(buffer, 2, to),
-                    () -> folding.parse(buffer, 2, to),
-                    () -> folding.parse(octets, 0, octets.length, ""),
-                    () -> folding.parse(buffer, 2, to, "")));
-            if (refused.options() == null) {
-                parses.addAll(fragment ? List.of(
-                        () -> JsonPointer.parseFragment(octets, 0, octets.length),
-                        () -> JsonPointer.parseFragment(buffer, 2, to)) : List.of(
-                        () -> JsonPointer.parse(octets, 0, octets.length),
-                        () -> JsonPointer.parse(buffer, 2, to)));
-            }
+            reads.addAll(List.of(
+                    () -> format.readJsonPointer(octets, 0, octets.length),
+                    () -> format.readJsonPointer(buffer, 2, to),
+                    () -> format.readValue(buffer, 2, to, SAME),
+                    () -> format.readValue(octets, 0, octets.length, "", SAME),
+                    () -> format.readValue(buffer, 2, to, "", SAME),
+                    () -> format.readString(buffer, 2, to)));
         }
         List<RuntimeException> thrown = new ArrayList<>();
-        for (Executable parse : parses) {
-            thrown.add(assertThrows(RuntimeException.class, parse, () -> refused + " was not refused"));
+        for (Executable read : reads) {
+            thrown.add(assertThrows(RuntimeException.class, read, () -> refused + " was not refused"));
         }
         return thrown;
     }
