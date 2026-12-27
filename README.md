@@ -211,22 +211,25 @@ generic in what it reads.
   ([below](#the-callers-functions)). `tryRead…` beside each answers empty in place of refusing, and `isValid` a
   boolean; neither calls the refusal or makes an exception. A `readString` of octets decodes them as UTF-8 in the
   text form, and as ASCII in the fragment form, which admits nothing else.
-- **The refusals** are on the builder: `readRefusal(ReadRefusal)` and `writeRefusal(WriteRefusal)`. Each method answers
-  the exception to throw, and never a value; `ReadRefusal.throwing()` and `WriteRefusal.throwing()`, the default,
-  answer `JsonPointerSyntaxException` and `JsonPointerConstraintException`. Each method is handed the format that
-  refused, whose options it may read back, then why: the reason and an `int` index, or the constraint, the count and
-  the bound. The count is the text's length in code points, counted only for the refusal, and the bound is the one in
-  force, which the format's `maxLength()` or `minLength()` also answers; both are a `long`.
+- **The refusals** are on the builder: `readRefusal(ReadRefusal)` and `writeRefusal(WriteRefusal)`, the interfaces
+  `JsonPointerFormat.ReadRefusal` and `JsonPointerFormat.WriteRefusal`. Each method answers the exception to throw, and
+  never a value; `ReadRefusal.throwing()` and `WriteRefusal.throwing()`, the default, answer
+  `JsonPointerSyntaxException` and `JsonPointerConstraintException`, and a write's `unwritable` a
+  `JsonPointerTextException`. Each method is handed the format that refused, whose options it may read back, then why:
+  the reason and an `int` index, the constraint, the count and the bound, or the reason a value is unwritable. The count
+  is the text's length in code points, counted only for the refusal, and the bound is the one in force, which the
+  format's `maxLength()` or `minLength()` also answers; both are a `long`.
   - A read's are `syntax(text, from, to, format, reason, index)` and `length(text, from, to, format, constraint,
     count, bound)`. Each is handed the very sequence the read was given, the same reference, with the range, so that
     a caller may know its call by it. A read of octets hands a view of the caller's array made for the call, each
     character the octet of its value, of the array's whole length.
-  - A write's are three. A write of a `String` is refused by `syntax(text, format, reason, index)` and
-    `length(text, format, constraint, count, bound)`, each handed the caller's own text, the same reference. A write
-    of a pointer, into a `StringBuilder` or a `byte[]`, and of a caller's tokens is refused for its length alone, by
-    `length(format, constraint, count, bound)`, handed no value and no text. A pointer's text can be long, and it is
-    not spelled to be handed, so a caller that would name the value in a message keeps it where it called the
-    write.
+  - A write's are three. `syntax(text, format, reason, index)` is reached by a write of a `String` alone, the one
+    write whose text can be no pointer, and is handed the caller's own text, the same reference.
+    `length(format, constraint, count, bound)` is reached by every write, of a pointer into a `StringBuilder` or a
+    `byte[]`, of a caller's tokens and of a `String`, and is handed no value and no text: a pointer's text can be
+    long, and it is not spelled to be handed, so a caller that would name the value in a message keeps it where it
+    called the write. `unwritable(format, reason)` is reached by a write of a caller's tokens alone, where a token
+    holds what no form spells, and is handed the reason and nothing of the value.
   - The library's own exceptions keep nothing of what they are handed. A refusal that answers null is a
     `NullPointerException`.
 - **A write** appends the text that the same format reads back as the same pointer, and refuses where that read would
@@ -235,10 +238,14 @@ generic in what it reads.
   `isWritable(pointer)` is true exactly where the write would write it, with no text made, nothing allocated and
   no refusal called; the refusal is where the constraint, the count and the bound are handed.
   `write(StringBuilder, String)` judges the text as `readString` does, and appends it as given, and
-  `isWritable(text)` asks first, which answers what `isValid(text)` does. `write(StringBuilder,
-  List)` writes a caller's tokens, decoded, as a `JsonPointerValue` is handed them, and refuses a token holding a lone
-  surrogate with an `IllegalArgumentException`, as `JsonPointer.of` does; `isWritable(tokens)` asks first, and is false
-  of such a token.
+  `isWritable(text)` asks first, which answers what `isValid(text)` does. `write(StringBuilder, List)` writes a
+  caller's tokens, decoded, as a `JsonPointerValue` is handed them. A token holding a lone surrogate has no text in
+  either form, and no read hands one to a value function, so the write refuses it through the refusal's
+  `unwritable`, before its length is judged; by default that is a `JsonPointerTextException`, an
+  `IllegalArgumentException` and no `JsonPointerParserException`, whose `reason()` is `LONE_SURROGATE`.
+  `isWritable(tokens)` asks first, and is false of such a token. It is the one value a write meets that the form
+  cannot spell: a `JsonPointer` holds none, since `JsonPointer.of` refuses it, and every code point is spelled in
+  both forms.
 - **Every index is into the text as given**, from its start and not from a range's `from`, in either form, over a
   sequence and over octets, and from a start value. A write of a `String` is given no range, and its index is into the
   string. A write of a pointer or of tokens is refused for its length alone, which has no index.
@@ -270,8 +277,8 @@ code points, so a `maxLength` never parts them, and the text form has one text o
 | `Builder.reading(value, refusal)` and `parser.parse(text)` | `builder.readRefusal(refusal)`, and `format.readValue(text, value)` |
 | `parser.parse(text, start)`, and of a range and of octets | `format.readValue(text, start, value)`, and the same |
 | `parser.tryParse(text)` of a value function | `format.tryReadValue(text, value)` |
-| `JsonPointerRefusal<T>`, `JsonPointerRefusal.of(syntax, length)` | `ReadRefusal`, whose methods answer the exception to throw; a value in place of a refusal is `tryReadValue`'s empty |
-| `JsonPointerRefusal.throwing()` | `ReadRefusal.throwing()`, the default |
+| `JsonPointerRefusal<T>`, `JsonPointerRefusal.of(syntax, length)` | `JsonPointerFormat.ReadRefusal`, whose methods answer the exception to throw; a value in place of a refusal is `tryReadValue`'s empty |
+| `JsonPointerRefusal.throwing()` | `JsonPointerFormat.ReadRefusal.throwing()`, the default |
 | `pointer.writeText(builder)` | `JsonPointerFormat.STANDARD.write(builder, pointer)`, which holds the format's `maxLength` |
 | `pointer.writeText(bytes, offset)` | `JsonPointerFormat.STANDARD.write(bytes, offset, pointer)` |
 | `pointer.writeFragment(bytes, offset)` | `JsonPointerFormat.FRAGMENT.write(bytes, offset, pointer)` |
@@ -344,7 +351,7 @@ is one thread's:
 final class Why { Enum<?> code; int index = -1; }   // a JsonPointerSyntaxException.Reason, or a Constraint
 Why why = new Why();
 RuntimeException held = new IllegalArgumentException("refused", null) { };
-JsonPointerFormat telling = JsonPointerFormat.builder().readRefusal(new ReadRefusal() {
+JsonPointerFormat telling = JsonPointerFormat.builder().readRefusal(new JsonPointerFormat.ReadRefusal() {
     public RuntimeException syntax(CharSequence text, int from, int to, JsonPointerFormat format, Reason reason,
             int index) {
         why.code = reason;
@@ -352,7 +359,7 @@ JsonPointerFormat telling = JsonPointerFormat.builder().readRefusal(new ReadRefu
         return held;
     }
     public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
-            Constraint constraint, long bound) {
+            Constraint constraint, long count, long bound) {
         why.code = constraint;
         return held;
     }

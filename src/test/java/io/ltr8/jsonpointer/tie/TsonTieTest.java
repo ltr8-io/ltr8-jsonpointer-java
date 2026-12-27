@@ -22,10 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.ltr8.jsonpointer.JsonPointer;
 import io.ltr8.jsonpointer.JsonPointerConstraintException;
 import io.ltr8.jsonpointer.JsonPointerFormat;
+import io.ltr8.jsonpointer.JsonPointerFormat.ReadRefusal;
+import io.ltr8.jsonpointer.JsonPointerFormat.WriteRefusal;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException;
+import io.ltr8.jsonpointer.JsonPointerTextException;
 import io.ltr8.jsonpointer.JsonPointerValue;
-import io.ltr8.jsonpointer.ReadRefusal;
-import io.ltr8.jsonpointer.WriteRefusal;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
@@ -283,9 +284,9 @@ class TsonTieTest {
         StringBuilder sink = new StringBuilder();
         path.write().invokeExact(sink, read);
         assertEquals("/a~1b//~0", sink.toString());
-        assertThrows(IllegalArgumentException.class, () -> {
+        assertEquals(JsonPointerTextException.Reason.LONE_SURROGATE, assertThrows(JsonPointerTextException.class, () -> {
             path.write().invokeExact(new StringBuilder(), new Path(List.of("\uD800")));
-        }, "a token no read hands a value function is the caller's error");
+        }, "a token the form cannot spell goes to the refusal's unwritable").reason());
         assertThrows(NoSuchMethodException.class, () -> tieRecord(configure(ANY), Path.class, "no value function",
                 MethodHandles.lookup()), "a value function the format does not take is refused at configuration");
     }
@@ -293,7 +294,7 @@ class TsonTieTest {
     /**
      * The caller's own refusals word the message. A tie binds the write once, as {@code (StringBuilder,T)void}, and the
      * write's refusal is handed no value but the format, the constraint, the count and the bound, which word it; a
-     * text refused for its syntax is handed the text.
+     * text refused for its syntax is handed the text, and tokens the form cannot spell are handed the reason alone.
      */
     @Test
     void theCallersRefusalIsTheFormatsAndTheTieIsUnchanged() throws Throwable {
@@ -307,9 +308,9 @@ class TsonTieTest {
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, JsonPointerFormat format,
-                            JsonPointerConstraintException.Constraint constraint, long count, long bound) {
-                        return new Diagnostic("cannot write " + text + ": " + constraint + " " + bound);
+                    public RuntimeException unwritable(JsonPointerFormat format,
+                            JsonPointerTextException.Reason reason) {
+                        return new Diagnostic("cannot write the tokens: " + reason);
                     }
 
                     @Override
@@ -332,11 +333,16 @@ class TsonTieTest {
                     tie.write().invokeExact(new StringBuilder(), JsonPointer.of("abcdefgh"));
                 }).getMessage());
         Tie text = tie(format, String.class);
-        assertEquals("cannot write /abcdefgh: MAX_LENGTH 8", assertThrows(Diagnostic.class, () -> {
-            text.write().invokeExact(new StringBuilder(), "/abcdefgh");
-        }).getMessage());
+        assertEquals("cannot write a pointer of 9 code points: its text is longer than 8 in the TEXT form",
+                assertThrows(Diagnostic.class, () -> {
+                    text.write().invokeExact(new StringBuilder(), "/abcdefgh");
+                }).getMessage());
         assertEquals("cannot write: ESCAPE at 3", assertThrows(Diagnostic.class, () -> {
             text.write().invokeExact(new StringBuilder(), "/a/~2");
+        }).getMessage());
+        Tie path = tieRecord(format, Path.class, PATH, MethodHandles.lookup());
+        assertEquals("cannot write the tokens: LONE_SURROGATE", assertThrows(Diagnostic.class, () -> {
+            path.write().invokeExact(new StringBuilder(), new Path(List.of("\uD800")));
         }).getMessage());
     }
 }

@@ -17,11 +17,13 @@ package io.ltr8.jsonpointer;
 
 import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
 import io.ltr8.jsonpointer.JsonPointerFormat.Form;
+import io.ltr8.jsonpointer.JsonPointerFormat.ReadRefusal;
+import io.ltr8.jsonpointer.JsonPointerFormat.WriteRefusal;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
-import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
 import io.ltr8.vectors.HubSuite.Counts;
 import io.ltr8.vectors.HubSuite.Format;
+import io.ltr8.vectors.HubSuite;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -513,8 +515,9 @@ class HubVectorsTest {
 
     /**
      * A value whose token holds a lone surrogate, of which no pointer is made: each way of making one refuses, and so
-     * does a write by its tokens. A writer's refusal is held to the verdict alone, the case's reason being its name for
-     * why, so the refusal is the port's own {@code IllegalArgumentException} and carries no reason as data.
+     * does a write by its tokens. A maker's refusal is held to the verdict alone, the port's own
+     * {@code IllegalArgumentException}; the write's is its refusal's {@code unwritable}, by default a
+     * {@link JsonPointerTextException} of {@code LONE_SURROGATE}, the port's name for the case's reason.
      */
     private static void refusedTokens(boolean fragment, List<String> tokens, Case c, List<String> differences) {
         JsonPointerFormat format = fragment ? JsonPointerFormat.FRAGMENT : JsonPointerFormat.STANDARD;
@@ -538,6 +541,15 @@ class HubVectorsTest {
             }
         }
         same("what a refused write(StringBuilder, List) appended", "", sink.toString(), differences);
+        try {
+            format.write(sink, tokens);
+        } catch (JsonPointerTextException e) {
+            if (e.reason() != JsonPointerTextException.Reason.LONE_SURROGATE) {
+                differences.add("write(StringBuilder, List) was refused as unwritable for " + e.reason());
+            }
+        } catch (RuntimeException e) {
+            differences.add("write(StringBuilder, List) raised " + e + ", not its unwritable refusal");
+        }
         if (format.isWritable(tokens)) {
             differences.add("isWritable(List) answered true of tokens its write refuses");
         }
@@ -672,15 +684,13 @@ class HubVectorsTest {
     /** The exception {@link #HANDED} answers, holding what the write's refusal was handed. */
     private static final class Handed extends RuntimeException {
 
-        final CharSequence text;
         final JsonPointerFormat format;
         final Constraint constraint;
         final long count;
         final long bound;
 
-        Handed(CharSequence text, JsonPointerFormat format, Constraint constraint, long count, long bound) {
+        Handed(JsonPointerFormat format, Constraint constraint, long count, long bound) {
             super(null, null, false, false);
-            this.text = text;
             this.format = format;
             this.constraint = constraint;
             this.count = count;
@@ -696,21 +706,20 @@ class HubVectorsTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long count,
-                long bound) {
-            return new Handed(text, format, constraint, count, bound);
+        public RuntimeException unwritable(JsonPointerFormat format, JsonPointerTextException.Reason reason) {
+            return new IllegalStateException("a write refused for its length was refused as unwritable");
         }
 
         @Override
         public RuntimeException length(JsonPointerFormat format, Constraint constraint, long count, long bound) {
-            return new Handed(null, format, constraint, count, bound);
+            return new Handed(format, constraint, count, bound);
         }
     };
 
     /**
      * Each refused write hands its refusal the format, the constraint the read of the text refuses, the count of the
-     * text's code points and the bound: nothing of the value, of the pointer into a {@code StringBuilder} and a
-     * {@code byte[]} and of the pointer's tokens, by parts; and the caller's own text, of a {@code String}.
+     * text's code points and the bound, and no text: of the pointer into a {@code StringBuilder} and a
+     * {@code byte[]}, of the pointer's tokens, by parts, and of the text, as a {@code String}.
      */
     private static void handed(JsonPointerFormat options, JsonPointer pointer, String expected, Constraint read,
             String what, List<String> differences) {
@@ -728,8 +737,7 @@ class HubVectorsTest {
                 write.getValue().run();
                 differences.add(what + ": " + write.getKey() + " was not refused");
             } catch (Handed handed) {
-                Object text = write.getKey().equals("write(StringBuilder, String)") ? expected : null;
-                if (handed.text != text || handed.format != format || handed.constraint != read
+                if (handed.format != format || handed.constraint != read
                         || handed.count != count || handed.bound != bound) {
                     differences.add(what + ": " + write.getKey() + "'s refusal was handed " + handed.constraint + " "
                             + handed.count + " " + handed.bound + ", not " + read + " " + count + " " + bound);

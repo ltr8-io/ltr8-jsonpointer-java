@@ -15,13 +15,17 @@ be a major version.
   `CharSequence`, a range of one and a range of a `byte[]`. Its writes are of a `JsonPointer`, a caller's tokens and a
   `String` into a `StringBuilder`, and of a `JsonPointer` into a `byte[]`, each held to the format's options, with
   `isWritable` of a pointer and of tokens to ask first, true exactly where the write would write.
-- `ReadRefusal` and `WriteRefusal`, whose methods answer the exception a refused read or write throws, and never a
-  value. `throwing()` of each is the default. Every method is handed the format that refused, then the reason and
-  index or the constraint, the count and the bound, each a `long`; the count is counted only for the refusal. A read's
-  refusal is handed the very sequence the read was given, and its range. A write's is text-only: a write of a `String`
-  is handed the caller's text, by `syntax` and by `length`, and a write of a pointer or of tokens, refused for its
-  length alone, is handed no value and no text, by a `length` of its own. The library's exceptions keep none of what
-  they are handed.
+- `JsonPointerFormat.ReadRefusal` and `JsonPointerFormat.WriteRefusal`, nested in the format, whose methods answer the
+  exception a refused read or write throws, and never a value. `throwing()` of each is the default. Every method is
+  handed the format that refused, then why: the reason and index, the constraint, the count and the bound, each a
+  `long`, or the reason a value is unwritable; the count is counted only for the refusal. A read's refusal is handed
+  the very sequence the read was given, and its range. A write's are `syntax`, of a `String` alone, handed the
+  caller's text; `length`, of every write, handed no value and no text; and `unwritable`, of a caller's tokens alone,
+  handed the reason and nothing of the value. The library's exceptions keep none of what they are handed.
+- `JsonPointerTextException`, an `IllegalArgumentException` and no `JsonPointerParserException`, with a `reason()` of
+  its own enum, `JsonPointerTextException.Reason`, whose one member is `LONE_SURROGATE`. A write of a caller's tokens
+  throws it by default where a token holds a surrogate that is not half of a pair, which no form spells; it threw a
+  plain `IllegalArgumentException`, before the length was judged, as it still is.
 - `isWritable(CharSequence)`, which answers what `isValid` does, as the write of a `String` judges it.
 - Every figure is a `long`: the builder's `maxLength(long)` and `minLength(long)`, a format's `maxLength()` and
   `minLength()`, which answer the bound in force, the default included, and `JsonPointerConstraintException.bound()`.

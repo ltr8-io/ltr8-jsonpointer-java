@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.ltr8.jsonpointer.JsonPointerFormat.ReadRefusal;
+import io.ltr8.jsonpointer.JsonPointerFormat.WriteRefusal;
 import java.io.InputStream;
 import java.lang.module.ModuleDescriptor;
 import java.lang.reflect.Constructor;
@@ -62,7 +64,8 @@ class PublicSurfaceTest {
                 "JsonPointerSyntaxException$Reason",
                 "JsonPointerConstraintException", "JsonPointerConstraintException$Constraint", "JsonPointerValue",
                 "JsonPointerValue$TokenFunction", "JsonPointerFormat", "JsonPointerFormat$Builder",
-                "JsonPointerFormat$Form", "ReadRefusal", "WriteRefusal"), exported);
+                "JsonPointerFormat$Form", "JsonPointerFormat$ReadRefusal", "JsonPointerFormat$WriteRefusal",
+                "JsonPointerTextException", "JsonPointerTextException$Reason"), exported);
     }
 
     @Test

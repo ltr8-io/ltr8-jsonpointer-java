@@ -16,6 +16,7 @@
 package io.ltr8.jsonpointer;
 
 import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
+import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
 import io.ltr8.unicode.units.CodePoints;
 import io.ltr8.unicode.units.Utf16;
 import java.nio.charset.StandardCharsets;
@@ -54,9 +55,11 @@ import java.util.OptionalLong;
  * <p>A write appends the text that a read of this format gives back as the same pointer: in the text form the one
  * text a pointer has, and in the fragment form the spelling with the fewest percent-encodings, in upper case. It
  * refuses where that read would refuse the text, which for a pointer is only for its length, through the format's
- * {@link WriteRefusal}, handed the format, the constraint, the count and the bound and no value, and the destination is
- * then as it was. A write of a {@code String} appends it as given, where a read of it would succeed, and its refusal
- * is handed the caller's own text.
+ * {@link WriteRefusal}, handed the format, the constraint, the count and the bound and no value or text, and the
+ * destination is then as it was. A write of a caller's tokens refuses too where a token holds what no form spells, a
+ * surrogate that is not half of a pair, through the refusal's {@code unwritable}, handed the reason alone. A write of a
+ * {@code String} appends it as given, where a read of it would succeed; a refusal for its syntax is handed the caller's
+ * own text, and one for its length no text.
  *
  * <p>So a pointer this format reads is one it writes, for every option but a bound on the text's length. The bound
  * judges the text, and a write chooses one spelling, which may be shorter than {@code minLength} though the text read
@@ -459,15 +462,18 @@ public final class JsonPointerFormat {
      * appends a pointer's: the tokens a {@link JsonPointerValue} is handed, decoded, so that a caller's own type is
      * written as it is read. The tokens are read once, before anything is appended.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, as {@link #write(StringBuilder,
-     *         JsonPointer)} refuses
-     * @throws IllegalArgumentException if a token holds a surrogate that is not half of a pair, which no read hands a
-     *         value function, as {@link JsonPointer#of(List)} refuses it
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers: its {@code unwritable}, by default a
+     *         {@link JsonPointerTextException} of {@code LONE_SURROGATE}, where a token holds a surrogate that is not
+     *         half of a pair, which no read hands a value function and no form spells, judged before the length; and
+     *         its {@code length} as {@link #write(StringBuilder, JsonPointer)} refuses
      * @throws NullPointerException if an argument or a token is null
      */
     public void write(StringBuilder sink, List<? extends CharSequence> tokens) {
         Objects.requireNonNull(sink, "sink");
         CharSequence[] parts = parts(tokens);
+        if (!spelled(parts)) {
+            throw writeRefusal.unwritable(this, JsonPointerTextException.Reason.LONE_SURROGATE);
+        }
         Constraint broken = broken(parts);
         if (broken != null) {
             throw writeRefusal.length(this, broken, PointerText.length(parts, fragment, Long.MAX_VALUE - 1), bound(broken));
@@ -482,18 +488,18 @@ public final class JsonPointerFormat {
     /**
      * Appends {@code text} to {@code sink} as it is given, where {@link #readString(CharSequence)} reads it.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text,
-     *         with the reason and the index, or the constraint and the bound, the read gives
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text:
+     *         its {@code syntax}, handed the text, the reason and the index, or its {@code length}, handed the
+     *         constraint, the count and the bound and no text
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, String text) {
         Objects.requireNonNull(sink, "sink");
         long judged = judge(Objects.requireNonNull(text, "text"), 0, text.length());
         if (judged < 0) {
-            throw judged == TOO_LONG
-                    ? writeRefusal.length(text, this, Constraint.MAX_LENGTH, CodePoints.length(text), maxLength)
+            throw judged == TOO_LONG ? writeRefusal.length(this, Constraint.MAX_LENGTH, CodePoints.length(text), maxLength)
                     : judged == TOO_SHORT
-                    ? writeRefusal.length(text, this, Constraint.MIN_LENGTH, CodePoints.length(text), minLength)
+                    ? writeRefusal.length(this, Constraint.MIN_LENGTH, CodePoints.length(text), minLength)
                     : writeRefusal.syntax(text, this, PointerScanner.reason(judged), PointerScanner.index(judged));
         }
         sink.append(text);
@@ -542,20 +548,14 @@ public final class JsonPointerFormat {
 
     /**
      * Whether {@link #write(StringBuilder, List)} of {@code tokens} would write them, and not refuse them: false too
-     * where a token holds a surrogate that is not half of a pair, which that write refuses with an
-     * {@link IllegalArgumentException}. The list is copied to an array once, as the write copies it, and nothing else
-     * is allocated; neither refusal is called.
+     * where a token holds a surrogate that is not half of a pair, which that write refuses as unwritable. The list is
+     * copied to an array once, as the write copies it, and nothing else is allocated; no refusal is called.
      *
      * @throws NullPointerException if {@code tokens} or a token is null
      */
     public boolean isWritable(List<? extends CharSequence> tokens) {
-        CharSequence[] parts = Objects.requireNonNull(tokens, "tokens").toArray(new CharSequence[0]);
-        for (CharSequence part : parts) {
-            if (Utf16.loneSurrogateIndex(Objects.requireNonNull(part, "token")) >= 0) {
-                return false;
-            }
-        }
-        return broken(parts) == null;
+        CharSequence[] parts = parts(tokens);
+        return spelled(parts) && broken(parts) == null;
     }
 
     /** Refuses {@code pointer} through the write refusal, handed its text's length, where that length is refused. */
@@ -576,16 +576,23 @@ public final class JsonPointerFormat {
         return length > maxLength ? Constraint.MAX_LENGTH : length < minLength ? Constraint.MIN_LENGTH : null;
     }
 
-    /** The caller's tokens, copied once so that what is judged is what is written. */
+    /** The caller's tokens, copied once so that what is judged is what is written, each refused where it is null. */
     private static CharSequence[] parts(List<? extends CharSequence> tokens) {
         CharSequence[] parts = Objects.requireNonNull(tokens, "tokens").toArray(new CharSequence[0]);
         for (CharSequence part : parts) {
-            int lone = Utf16.loneSurrogateIndex(Objects.requireNonNull(part, "token"));
-            if (lone >= 0) {
-                throw new IllegalArgumentException("a token holds a lone surrogate at index " + lone);
-            }
+            Objects.requireNonNull(part, "token");
         }
         return parts;
+    }
+
+    /** Whether every token can be spelled: none holds a surrogate that is not half of a pair. */
+    private static boolean spelled(CharSequence[] parts) {
+        for (CharSequence part : parts) {
+            if (Utf16.loneSurrogateIndex(part) >= 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ---- The read ----
@@ -864,6 +871,101 @@ public final class JsonPointerFormat {
                 throw new IllegalArgumentException("minLength, " + min + ", is greater than maxLength, " + max);
             }
             return new JsonPointerFormat(this, (int) min, (int) max);
+        }
+    }
+
+    /**
+     * What a read of a {@link JsonPointerFormat} throws in place of a value for a text it refuses: the format is built
+     * with one, and throws what it answers, so that the caller owns the refusal's type and its wording. Each method is
+     * given the sequence and the range the read was given, the format that refused, whose options it may read back, and
+     * why it refused, and answers the exception to throw, which must not be null. It is called only where a read refuses,
+     * and never by a {@code tryRead} or {@code isValid}.
+     *
+     * <p>Over octets it is handed them as a {@link CharSequence} whose every character is the octet of its value, made for
+     * the call. The sequence must not be retained past the call. No method has a default, so that a refusal answers each
+     * kind itself: every format has a bound on a text's length, so one that answered only {@code syntax} would fail at a
+     * long text.
+     */
+    public interface ReadRefusal {
+
+        /**
+         * The exception for {@code [from, to)} of {@code text}, which is not a JSON Pointer in the format's form.
+         *
+         * @param reason what was wrong, as {@link JsonPointerSyntaxException#reason()} says it
+         * @param index where, as {@link JsonPointerSyntaxException#index()} says it: into {@code text}, not into the range
+         */
+        RuntimeException syntax(CharSequence text, int from, int to, JsonPointerFormat format, Reason reason, int index);
+
+        /**
+         * The exception for {@code [from, to)} of {@code text}, whose length {@code constraint} refuses. It is judged before
+         * anything else of the text, which may be no pointer.
+         *
+         * @param count the length of {@code [from, to)} in code points, of octets the code points they decode to, counted
+         *        only for the refusal: a read that is not refused, a {@code tryRead} and {@code isValid} count no further
+         *        than the bound
+         * @param bound the bound in force that {@code constraint} names, in code points: the format's
+         *        {@code maxLength()} or {@code minLength()}
+         */
+        RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format, Constraint constraint,
+                long count, long bound);
+
+        /**
+         * The refusal a format reads with where it is given none: a {@link JsonPointerSyntaxException} or a
+         * {@link JsonPointerConstraintException}, holding the reason and the index, or the constraint and the bound, and
+         * nothing of the text.
+         */
+        static ReadRefusal throwing() {
+            return Refusals.READ;
+        }
+    }
+
+    /**
+     * What a write of a {@link JsonPointerFormat} throws in place of the text of a value it refuses: the format is
+     * built with one, and throws what it answers. A write refuses where the format's read would refuse the text it
+     * would write, or where the form has no text for the value. Each method is handed the format that refused, whose
+     * options it may read back, and why; it answers the exception to throw, which must not be null. It is called only
+     * where a write refuses, and the destination is then as it was. Nothing handed is to be retained past the call. No
+     * method has a default.
+     *
+     * <p>Three methods. {@code syntax} is reached by a write of a {@code String} alone, the one write whose text can
+     * be no pointer, and is handed the caller's own text. {@code length} is reached by every write and is handed no
+     * text, only the count and the bound. {@code unwritable} is reached by a write of a caller's tokens alone, where
+     * one holds what no form spells, and is handed nothing of the value.
+     */
+    public interface WriteRefusal {
+
+        /**
+         * The exception for {@code text}, a {@code String} to be written as it is, which the format's read refuses
+         * for {@code reason} at {@code index}, an index into {@code text}. It is the caller's own text, the very
+         * sequence.
+         */
+        RuntimeException syntax(CharSequence text, JsonPointerFormat format, Reason reason, int index);
+
+        /**
+         * The exception for a write whose text's length in code points, in the format's form, {@code constraint}
+         * refuses: of a pointer, into a {@code StringBuilder} or a {@code byte[]}, of a caller's tokens, or of a
+         * {@code String}. It is handed no text: a pointer's is not made for it.
+         *
+         * @param count the length of the text the write would write, in code points, counted only for the refusal
+         * @param bound the bound in force that {@code constraint} names, the format's {@code maxLength()} or
+         *        {@code minLength()}
+         */
+        RuntimeException length(JsonPointerFormat format, Constraint constraint, long count, long bound);
+
+        /**
+         * The exception for a write by tokens of a value the form has no text for, as {@code reason} says: a token
+         * that holds a surrogate that is not half of a pair. It is handed nothing of the value, and is judged before
+         * the length, which such a value does not have.
+         */
+        RuntimeException unwritable(JsonPointerFormat format, JsonPointerTextException.Reason reason);
+
+        /**
+         * The refusal a format writes with where it is given none: a {@link JsonPointerSyntaxException}, a
+         * {@link JsonPointerConstraintException} or a {@link JsonPointerTextException}, holding nothing of what it is
+         * handed.
+         */
+        static WriteRefusal throwing() {
+            return Refusals.WRITE;
         }
     }
 }

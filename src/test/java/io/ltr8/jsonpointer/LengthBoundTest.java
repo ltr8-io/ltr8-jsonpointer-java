@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
 import io.ltr8.jsonpointer.JsonPointerFormat.Form;
+import io.ltr8.jsonpointer.JsonPointerFormat.ReadRefusal;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
 import io.ltr8.unicode.units.Quote;
 import java.io.IOException;

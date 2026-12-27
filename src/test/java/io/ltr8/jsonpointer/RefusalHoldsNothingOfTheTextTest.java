@@ -148,6 +148,20 @@ class RefusalHoldsNothingOfTheTextTest {
         }
         assertEquals(EnumSet.allOf(Constraint.class), constraints);
         assertEquals(16, refusals);
+        // A token the form cannot spell: its refusal holds the reason alone, and no piece of any token.
+        List<String> lone = List.of("QZXWV", "JKQ\uD800ZX");
+        for (JsonPointerFormat format : List.of(STANDARD, FRAGMENT)) {
+            JsonPointerTextException thrown = assertThrows(JsonPointerTextException.class,
+                    () -> format.write(new StringBuilder(), lone));
+            assertNull(thrown.getCause(), thrown::getMessage);
+            assertEquals("the value has no JSON Pointer text: a token holds a surrogate that is not half of a pair",
+                    thrown.getMessage());
+            for (String said : said(thrown)) {
+                for (String token : lone) {
+                    assertHoldsNoPiece(token, said);
+                }
+            }
+        }
     }
 
     /**
@@ -159,6 +173,7 @@ class RefusalHoldsNothingOfTheTextTest {
         assertEquals(Set.of("Reason reason", "int index"), fields(JsonPointerSyntaxException.class));
         assertEquals(Set.of("Constraint constraint", "long bound"), fields(JsonPointerConstraintException.class));
         assertEquals(Set.of(), fields(JsonPointerParserException.class));
+        assertEquals(Set.of("Reason reason"), fields(JsonPointerTextException.class));
     }
 
     @Test

@@ -45,12 +45,12 @@ message names is that repository's (`litterat/ltr8-io-tson-java#N`).
 
 **The value is the library's own `JsonPointer`.** The JDK has no type for a JSON Pointer: `java.net.URI` hands back a
 fragment as text, and nothing in the JDK reads it to tokens. `JsonPointer` is immutable and equal by its tokens, and
-holds §4's functions over a token as its static members. `JsonPointerFormat` reads it and writes it, in the text form
-or the fragment form, a named option, and is made by `JsonPointerFormat.builder()`: `STANDARD` and `FRAGMENT` are the
-two of no other option. Its builder takes a `ReadRefusal` and a `WriteRefusal`, which answer the exception a refusal
-throws and never a value; a read takes the caller's `JsonPointerValue`, which folds the tokens, at the read itself.
-This shape is an experiment (ltr8-io/ltr8-io-standards#99), on the branch `experiment/format`, and not settled at the
-hub.
+holds §4's functions over a token as its static members. `JsonPointerFormat` reads it and writes it, in the text form or
+the fragment form, a named option, and is made by `JsonPointerFormat.builder()`: `STANDARD` and `FRAGMENT` are the two
+of no other option. Its builder takes a `JsonPointerFormat.ReadRefusal` and a `JsonPointerFormat.WriteRefusal`, nested
+in the format, which answer the exception a refusal throws and never a value; a read takes the caller's
+`JsonPointerValue`, which folds the tokens, at the read itself. This shape is an experiment
+(ltr8-io/ltr8-io-standards#99), on the branch `experiment/format`, and not settled at the hub.
 
 ## Build
 
@@ -229,14 +229,16 @@ Each is easy to break silently; the test that holds it is named.
   (`TextParseTest.aRangeIsReadInPlaceAndItsIndicesAreIntoTheBuffer`, `TextParseTest.theRefusalOverOctetsCountsOctets`).
 - **Escapes are read from left to right**, so `~01` is the token `~1`, as §4 requires; a `~` is written before a `/`
   is (`TextParseTest.escapesAreReadLeftToRightSoTildeZeroOneIsTildeOne`, `ValueTest.theTextEscapesTildeBeforeSlash`).
-- **A pointer is a sequence of code points.** A lone surrogate in a `CharSequence` and octets that are not
-  well-formed UTF-8 are refused as `ENCODING`, and `of` and `child` refuse a token holding a lone surrogate, so every
-  text written is well-formed UTF-8 (`TextParseTest.aLoneSurrogateIsRefusedAtItselfWhereverItIs`,
-  `ValueTest.aTokenMustBeAStringOfCodePoints`). The scan hands the judgement to ltr8-unicode-units at the first
-  surrogate, or the first octet beyond ASCII, and the rest is judged whole from there, so no surrogate or octet after
-  it is a `/` or a `~`. The fragment judges the octets its percent-encodings stand for one at a time, as each is
-  decoded, by the Unicode Standard's Table 3-7 in `PointerScanner`: ltr8-unicode-units judges octets in an array,
-  and a fragment's are not in one (`HubVectorsTest`'s `percent-utf8`, `OracleFuzzTest`).
+- **A pointer is a sequence of code points.** A lone surrogate in a `CharSequence` and octets that are not well-formed
+  UTF-8 are refused as `ENCODING`, `of` and `child` refuse a token holding a lone surrogate, and a write of tokens
+  refuses one through its refusal's `unwritable`, `LONE_SURROGATE` of `JsonPointerTextException.Reason`, so every text
+  written is well-formed UTF-8 (`TextParseTest.aLoneSurrogateIsRefusedAtItselfWhereverItIs`,
+  `ValueTest.aTokenMustBeAStringOfCodePoints`, `FormatTest.aWriteByTokensTakesWhatAReadHandsAValueFunctionAndNoMore`).
+  The scan hands the judgement to ltr8-unicode-units at the first surrogate, or the first octet beyond ASCII, and the
+  rest is judged whole from there, so no surrogate or octet after it is a `/` or a `~`. The fragment judges the octets
+  its percent-encodings stand for one at a time, as each is decoded, by the Unicode Standard's Table 3-7 in
+  `PointerScanner`: ltr8-unicode-units judges octets in an array, and a fragment's are not in one (`HubVectorsTest`'s
+  `percent-utf8`, `OracleFuzzTest`).
 - **The fragment is RFC 3986's `fragment` without the `#`**, ASCII alone, and a fragment is written with the fewest
   percent-encodings, in upper case (`FragmentParseTest.theHashIsNotPartOfTheFragment`,
   `FragmentParseTest.theFragmentIsWrittenWithTheFewestEncodingsInUpperCase`).
@@ -256,10 +258,10 @@ Each is easy to break silently; the test that holds it is named.
   (`CharacterReadTest`, over the sources).
 - **A refusal holds nothing of the text** (ltr8-io/ltr8-io-standards#64): no message, field, accessor or cause holds a
   character or octet of it or a value made from it, so that it is safe to log; a message states the reason and the
-  index, or the bound. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path: a new path
-  is a new row. A write of a pointer or of tokens is handed no value and no text, and a write of a `String` the
-  caller's own text; the
-  library's own keeps none of it (`RefusalHoldsNothingOfTheTextTest.noWriteRefusalHoldsAPieceOfTheValue`,
+  index, or the bound. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path: a new path is
+  a new row. A write's `length` is handed no value and no text, of every write; its `syntax`, of a `String` alone, the
+  caller's own text; and its `unwritable`, of tokens alone, the reason alone. The library's own keeps none of it
+  (`RefusalHoldsNothingOfTheTextTest.noWriteRefusalHoldsAPieceOfTheValue`,
   `FormatTest.eachRefusalIsToldWhyAndWhereAndItsAnswerIsThrown`, `HubVectorsTest`'s written cases).
 - **A read's refusal is handed the very sequence the read was given**, with the range; of octets, a view made for
   the call (`FormatTest.aReadsRefusalIsHandedTheVerySequenceTheReadWasGiven`). A `length` is handed the count,

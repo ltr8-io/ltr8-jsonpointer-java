@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.jsonpointer.JsonPointerFormat.Form;
+import io.ltr8.jsonpointer.JsonPointerFormat.ReadRefusal;
+import io.ltr8.jsonpointer.JsonPointerFormat.WriteRefusal;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -100,11 +102,11 @@ class FormatSurfaceTest {
         assertEquals(Set.of("syntax(CharSequence,int,int,JsonPointerFormat,Reason,int)",
                 "length(CharSequence,int,int,JsonPointerFormat,Constraint,long,long)", "throwing()"),
                 publicMembers(ReadRefusal.class));
-        // Three: the syntax and the length of a String, handed the caller's text, and the length of a pointer or of
-        // tokens, handed no value.
+        // Three: the syntax of a String, handed the caller's text; the length of every write, handed no text; and a
+        // value the form cannot spell, handed nothing of it.
         assertEquals(Set.of("syntax(CharSequence,JsonPointerFormat,Reason,int)",
-                "length(CharSequence,JsonPointerFormat,Constraint,long,long)",
-                "length(JsonPointerFormat,Constraint,long,long)", "throwing()"), publicMembers(WriteRefusal.class));
+                "length(JsonPointerFormat,Constraint,long,long)", "unwritable(JsonPointerFormat,Reason)", "throwing()"),
+                publicMembers(WriteRefusal.class));
         for (Class<?> refusal : List.of(ReadRefusal.class, WriteRefusal.class)) {
             assertFalse(refusal.isAnnotationPresent(FunctionalInterface.class));
             for (Method method : refusal.getDeclaredMethods()) {

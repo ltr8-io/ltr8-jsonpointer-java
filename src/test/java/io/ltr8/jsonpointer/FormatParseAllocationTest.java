@@ -19,6 +19,8 @@ import static io.ltr8.jsonpointer.AllocationProbe.sink;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
+import io.ltr8.jsonpointer.JsonPointerFormat.ReadRefusal;
+import io.ltr8.jsonpointer.JsonPointerFormat.WriteRefusal;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -100,8 +102,7 @@ class FormatParseAllocationTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long count,
-                long bound) {
+        public RuntimeException unwritable(JsonPointerFormat format, JsonPointerTextException.Reason reason) {
             return ANSWER;
         }
 
@@ -117,6 +118,7 @@ class FormatParseAllocationTest {
     private static final JsonPointer UNHELD = JsonPointer.of("foo", "a/b", "é");
     private static final JsonPointer TOO_LONG = JsonPointer.of("0123456789", "0123456789");
     private static final List<String> TOO_LONG_TOKENS = List.of("0123456789", "0123456789");
+    private static final List<String> LONE_TOKENS = List.of("01234", "5\uD800");
     private static final String TOO_LONG_TEXT = "/0123456789/0123456789";
     private static final List<String> TOKENS = List.of("foo", "a/b", "é");
     private static final byte[] WRITTEN = new byte[64];
@@ -324,5 +326,9 @@ class FormatParseAllocationTest {
                 () -> caught(() -> HELD_REFUSALS.write(WRITTEN_BUILDER, REFUSED)));
         ledger.atMost("a write by tokens refused for its length, their array copied, a held exception",
                 () -> caught(() -> HELD_REFUSALS.write(WRITTEN_BUILDER, TOO_LONG_TOKENS)), 40);
+        ledger.atMost("a write by tokens unwritable, their array copied, a held exception",
+                () -> caught(() -> HELD_REFUSALS.write(WRITTEN_BUILDER, LONE_TOKENS)), 40);
+        ledger.atMost("isWritable of tokens unwritable, their array copied",
+                () -> sink = HELD_REFUSALS.isWritable(LONE_TOKENS), 40);
     }
 }

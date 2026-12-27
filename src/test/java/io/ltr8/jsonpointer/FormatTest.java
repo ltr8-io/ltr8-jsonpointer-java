@@ -26,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
 import io.ltr8.jsonpointer.JsonPointerFormat.Form;
+import io.ltr8.jsonpointer.JsonPointerFormat.ReadRefusal;
+import io.ltr8.jsonpointer.JsonPointerFormat.WriteRefusal;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -100,9 +102,8 @@ class FormatTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long count,
-                long bound) {
-            return new Answered(text.toString(), constraint, count, bound).by(format).of(text);
+        public RuntimeException unwritable(JsonPointerFormat format, JsonPointerTextException.Reason reason) {
+            return new Answered(reason).by(format);
         }
 
         @Override
@@ -312,7 +313,7 @@ class FormatTest {
                 List.of(assertThrows(Answered.class, () -> tight.write(sink, "/%6")).told));
         String longer = "/".repeat(11);
         Object[] told = assertThrows(Answered.class, () -> tight.write(sink, longer)).told;
-        assertEquals(List.of(longer, Constraint.MAX_LENGTH, 11L, 10L), List.of(told));
+        assertEquals(List.of(Constraint.MAX_LENGTH, 11L, 10L), List.of(told), "a length is handed no text");
         assertEquals("x/%61%7e%30", sink.toString());
     }
 
@@ -358,10 +359,10 @@ class FormatTest {
         assertEquals(sevenPast, List.of(assertThrows(Answered.class, () -> format.write(new byte[8], 0, longer)).told));
         assertEquals(sevenPast, List.of(assertThrows(Answered.class,
                 () -> format.write(new StringBuilder(), longer.tokens())).told));
-        String seven = "/abcdef";
-        Answered lengthOfSeven = assertThrows(Answered.class, () -> format.write(new StringBuilder(), seven));
-        assertEquals(List.of(seven, Constraint.MAX_LENGTH, 7L, 6L), List.of(lengthOfSeven.told));
-        assertSame(seven, lengthOfSeven.sequence, "a write of a String is handed the caller's own text");
+        assertEquals(sevenPast, List.of(assertThrows(Answered.class,
+                () -> format.write(new StringBuilder(), "/abcdef")).told), "a write of a String is handed no text either");
+        assertEquals(sevenPast, List.of(assertThrows(Answered.class, () -> format.write(new StringBuilder(), faces)).told),
+                "a String is counted in code points, not in UTF-16 units");
         assertEquals(List.of(Constraint.MIN_LENGTH, 0L, 2L), List.of(assertThrows(Answered.class,
                 () -> format.write(new byte[8], 0, JsonPointer.EMPTY)).told));
         List<String> none = List.of();
@@ -572,9 +573,19 @@ class FormatTest {
         StringBuilder sink = new StringBuilder();
         JsonPointerFormat.STANDARD.write(sink, List.of(new StringBuilder("a/b"), "~", ""));
         assertEquals("/a~1b/~0/", sink.toString());
-        assertEquals("a token holds a lone surrogate at index 1", assertThrows(IllegalArgumentException.class,
-                () -> JsonPointerFormat.STANDARD.write(sink, List.of("a", "x\uD800"))).getMessage());
-        assertFalse(JsonPointerFormat.FRAGMENT.isWritable(List.of("\uDC00")), "a write that throws is not writable");
+        // A token the form cannot spell is the write refusal's unwritable, handed the reason and nothing of the value.
+        for (JsonPointerFormat format : List.of(JsonPointerFormat.STANDARD, JsonPointerFormat.FRAGMENT)) {
+            for (List<String> lone : List.of(List.of("a", "x\uD800"), List.of("\uDC00"), List.of("\uDE00\uD83D"))) {
+                assertEquals(JsonPointerTextException.Reason.LONE_SURROGATE,
+                        assertThrows(JsonPointerTextException.class, () -> format.write(sink, lone)).reason());
+                assertFalse(format.isWritable(lone), "a value the form cannot spell is not writable");
+            }
+        }
+        JsonPointerFormat told = JsonPointerFormat.builder().maxLength(1).writeRefusal(TOLD_WRITE).build();
+        Answered unwritable = assertThrows(Answered.class, () -> told.write(sink, List.of("abcdef\uD800")));
+        assertEquals(List.of(JsonPointerTextException.Reason.LONE_SURROGATE), List.of(unwritable.told),
+                "judged before the length, which the value does not have");
+        assertSame(told, unwritable.format);
         List<String> withNull = new ArrayList<>();
         withNull.add(null);
         assertEquals("token", assertThrows(NullPointerException.class,

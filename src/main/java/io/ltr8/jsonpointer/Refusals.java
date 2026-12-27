@@ -16,6 +16,8 @@
 package io.ltr8.jsonpointer;
 
 import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
+import io.ltr8.jsonpointer.JsonPointerFormat.ReadRefusal;
+import io.ltr8.jsonpointer.JsonPointerFormat.WriteRefusal;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
 
 /**
@@ -47,14 +49,13 @@ final class Refusals {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, JsonPointerFormat format, Constraint constraint, long count,
-                long bound) {
+        public RuntimeException length(JsonPointerFormat format, Constraint constraint, long count, long bound) {
             return new JsonPointerConstraintException(constraint, bound);
         }
 
         @Override
-        public RuntimeException length(JsonPointerFormat format, Constraint constraint, long count, long bound) {
-            return new JsonPointerConstraintException(constraint, bound);
+        public RuntimeException unwritable(JsonPointerFormat format, JsonPointerTextException.Reason reason) {
+            return new JsonPointerTextException(reason);
         }
     };
 
