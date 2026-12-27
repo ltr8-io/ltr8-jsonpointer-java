@@ -47,6 +47,16 @@ class HubVectorsEntryTest {
             <!-- common: begin -->
             <!-- common: end -->
 
+            ## The writer's reasons
+
+            | Reason | Of | What is wrong |
+            |---|---|---|
+            | `LONE_SURROGATE` | `pointer`, `fragment` | a lone surrogate |
+
+            ## The writer's options
+
+            No option of this library is a writer's.
+
             ## The capabilities
 
             | Capability | Cases | What |
@@ -70,7 +80,11 @@ class HubVectorsEntryTest {
             """;
 
     private static Path suite(Path dir, String written) throws IOException {
-        Files.writeString(dir.resolve("README.md"), README, StandardCharsets.UTF_8);
+        return suite(dir, written, README);
+    }
+
+    private static Path suite(Path dir, String written, String readme) throws IOException {
+        Files.writeString(dir.resolve("README.md"), readme, StandardCharsets.UTF_8);
         Files.writeString(dir.resolve("fam.json"), CASES.formatted(written), StandardCharsets.US_ASCII);
         return dir;
     }
@@ -94,6 +108,15 @@ class HubVectorsEntryTest {
         assertNull(run(suite(dir, "/a"), 1, 1, HubVectorsTest::judge));
         Throwable wrong = run(suite(dir, "/b"), 1, 1, HubVectorsTest::judge);
         assertTrue(wrong != null && wrong.getMessage().contains("fam.1"), String.valueOf(wrong));
+    }
+
+    /** A README whose writer's reasons are not the reader's fails the entry point. */
+    @Test
+    void theEntryPointHoldsTheWritersReasonsToTheReadmes(@TempDir Path dir) throws Throwable {
+        String row = "| `LONE_SURROGATE` | `pointer`, `fragment` | a lone surrogate |\n";
+        Throwable dropped = run(suite(dir, "/a", README.replace(row, "")), 1, 1, HubVectorsTest::judge);
+        assertTrue(dropped != null && dropped.getMessage().contains("The writer's reasons of fragment"),
+                String.valueOf(dropped));
     }
 
     /** A judge that does not pass each case through the reader's own faults is seen by the tally of cases judged. */

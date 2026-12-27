@@ -30,6 +30,7 @@ import io.ltr8.vectors.HubSuite.Counts;
 import io.ltr8.vectors.HubSuite.Format;
 import io.ltr8.vectors.HubSuite.Judge;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +40,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
@@ -181,6 +185,10 @@ class HubVectorsTest {
         HubWrites.beginSuite();
         List<DynamicTest> tests = new ArrayList<>(HubSuite.tests(cases, HUB, FORMATS, c -> List.of(), Set.of(),
                 counts, judge));
+        tests.add(DynamicTest.dynamicTest("the README's writer's reasons and writer's options", () -> {
+            List<String> faults = writers(Files.readString(cases.resolve("README.md"), StandardCharsets.UTF_8), FORMATS);
+            assertEquals(List.of(), faults, String.join("\n", faults));
+        }));
         tests.add(DynamicTest.dynamicTest("the reader's own tallies", () -> {
             assertEquals(counts.run(), HubWrites.judgedSince(),
                     "fault of the reader: the cases judged with the reader's own faults, against the cases run");
@@ -190,6 +198,48 @@ class HubVectorsTest {
                     "fault of the reader: the spellings out of bounds met, against the suite's at the pin");
         }));
         return tests;
+    }
+
+    private static final Pattern ROW = Pattern.compile("\\| `([A-Za-z0-9_]+)` \\| ([^|]*) \\|.*");
+    private static final Pattern QUOTED = Pattern.compile("`([a-z0-9-]+)`");
+
+    /**
+     * Where the README's tables under {@code ## The writer's reasons} and {@code ## The writer's options} part from the
+     * reader's {@code formats}. Each row names a reason or an option in backquotes, then the formats it is of, each in
+     * backquotes. A writer's reason is one that the README lists, and nothing else makes one, so a reason the reader
+     * declares of a format and the README does not, or the other way, is a fault; and so for an option.
+     */
+    static List<String> writers(String readme, Map<String, Format> formats) {
+        List<String> faults = new ArrayList<>();
+        for (boolean reasons : new boolean[] {true, false}) {
+            String heading = reasons ? "The writer's reasons" : "The writer's options";
+            int from = readme.indexOf("\n## " + heading + "\n");
+            if (from < 0) {
+                faults.add("fault of the suite: its README has no section " + heading);
+                continue;
+            }
+            int to = readme.indexOf("\n## ", from + 1);
+            Map<String, Set<String>> listed = new TreeMap<>();
+            formats.keySet().forEach(format -> listed.put(format, new TreeSet<>()));
+            for (String line : readme.substring(from, to < 0 ? readme.length() : to).lines().toList()) {
+                Matcher row = ROW.matcher(line);
+                if (row.matches()) {
+                    for (Matcher of = QUOTED.matcher(row.group(2)); of.find(); ) {
+                        listed.computeIfAbsent(of.group(1), format -> new TreeSet<>()).add(row.group(1));
+                    }
+                }
+            }
+            listed.forEach((name, named) -> {
+                Format format = formats.get(name);
+                Set<String> declared = format == null ? Set.of()
+                        : new TreeSet<>(reasons ? format.writerReasons() : format.writerOptions());
+                if (format == null || !declared.equals(named)) {
+                    faults.add("fault of the suite or of the reader: the README's " + heading + " of " + name + " are "
+                            + named + ", and the reader's " + declared);
+                }
+            });
+        }
+        return faults;
     }
 
     /** A case's judgement, held to the reader's own faults. */

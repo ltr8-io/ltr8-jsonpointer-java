@@ -255,6 +255,26 @@ class HubRunnerTest {
         assertEquals(List.of(), HubVectorsTest.judge(accepted));
     }
 
+    /** The README's writer's reasons and writer's options, held to the reader's declarations of each format. */
+    @Test
+    void theWritersReasonsAndOptionsAreTheReadmes() {
+        String row = "| `LONE_SURROGATE` | `pointer`, `fragment` | a lone surrogate |\n";
+        String readme = "# A suite\n\n## The writer's reasons\n\n| Reason | Of | What is wrong |\n|---|---|---|\n" + row
+                + "\n## The writer's options\n\nNo option of this library is a writer's.\n\n## The capabilities\n";
+        assertEquals(List.of(), HubVectorsTest.writers(readme, HubVectorsTest.FORMATS));
+        assertFalse(HubVectorsTest.writers(readme.replace(row, ""), HubVectorsTest.FORMATS).isEmpty(), "a row dropped");
+        assertFalse(HubVectorsTest.writers(readme.replace("`pointer`, `fragment`", "`pointer`"), HubVectorsTest.FORMATS)
+                .isEmpty(), "a format dropped from a row");
+        assertFalse(HubVectorsTest.writers(readme.replace(row, row + "| `YEAR` | `pointer` | a year |\n"),
+                HubVectorsTest.FORMATS).isEmpty(), "a reason the reader does not declare");
+        assertFalse(HubVectorsTest.writers(readme.replace("No option of this library is a writer's.\n",
+                "| `max_length` | `pointer` | a bound |\n"), HubVectorsTest.FORMATS).isEmpty(), "a writer's option");
+        assertFalse(HubVectorsTest.writers(readme.replace(row, row + "| `LONE_SURROGATE` | `uuid` | none |\n"),
+                HubVectorsTest.FORMATS).isEmpty(), "a format the reader has not");
+        assertFalse(HubVectorsTest.writers(readme.replace("## The writer's options", "## Other"), HubVectorsTest.FORMATS)
+                .isEmpty(), "a section missing");
+    }
+
     /** The differences of a read's refusal, judged against the case's. */
     private static String read(Case c, Refused refused) {
         return HubVectorsTest.answered(c, c.input(), 0, false, refused);
