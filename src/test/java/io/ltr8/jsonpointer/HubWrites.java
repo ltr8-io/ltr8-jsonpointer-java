@@ -21,6 +21,7 @@ import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
 import io.ltr8.vectors.HubSuite.Refusal;
 import java.nio.charset.StandardCharsets;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -29,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -149,10 +151,23 @@ final class HubWrites {
     static final class Judged {
         final Answer expected;
         final List<String> differences;
+        /** The caller's refusal of the format the writes are asked of, or null where it is the library's own. */
+        final Answering answering;
 
         Judged(Answer expected, List<String> differences) {
+            this(expected, differences, null);
+        }
+
+        /**
+         * A judgement of the writes of one pass: of the library's own refusal where {@code answering} is null, and
+         * otherwise of the format that {@code answering} is built into. A write of the one pass refused as the other's
+         * would be is a fault of the reader: a pass asked of the other's format, which no answer tells apart where the
+         * two refusals agree.
+         */
+        Judged(Answer expected, List<String> differences, Answering answering) {
             this.expected = expected;
             this.differences = differences;
+            this.answering = answering;
             // A refusal for a length is held to a bound, the contract's A refusal's figures: an expected one without
             // it is a runner that forgot to bound it.
             if (!expected.isWritten() && LENGTH_NAMES.contains(expected.name()) && expected.bound() == null) {
@@ -164,7 +179,7 @@ final class HubWrites {
         void write(String name, Consumer<StringBuilder> write) {
             ask(name);
             StringBuilder sink = new StringBuilder(BEFORE);
-            Answer answer = answer(() -> write.accept(sink));
+            Answer answer = refusal(name, caught(() -> write.accept(sink)));
             if (answer == null) {
                 answer = sink.toString().startsWith(BEFORE) ? Answer.written(sink.substring(BEFORE.length()))
                         : Answer.written("the sink's own text changed: " + sink);
@@ -183,7 +198,7 @@ final class HubWrites {
             byte[] destination = new byte[size];
             Arrays.fill(destination, UNWRITTEN);
             int[] end = {-1};
-            Answer answer = answer(() -> end[0] = write.applyAsInt(destination));
+            Answer answer = refusal(name, caught(() -> end[0] = write.applyAsInt(destination)));
             if (answer == null) {
                 if (end[0] < AT || end[0] > size) {
                     differences.add(name + " answered the end " + end[0] + ", outside its destination");
@@ -205,6 +220,42 @@ final class HubWrites {
                 }
             }
             judge(name, answer);
+        }
+
+        /**
+         * The refusal of {@code caught}, held to this pass: through a caller's refusal, an {@link Answered}; through the
+         * library's own, its exception.
+         */
+        private Answer refusal(String name, Caught caught) {
+            if (caught.answer() != null && caught.answered() != (answering != null)) {
+                differences.add(answering != null
+                        ? name + " refused with the library's exception, and not through the caller's refusal"
+                        : "fault of the reader: " + name + ", of the library's refusal, was refused through a caller's");
+            }
+            return caught.answer();
+        }
+
+        /**
+         * That a write of {@code tokens} read the list it was handed: a write that never read it was asked of another
+         * value, which no answer tells apart where the two writes agree.
+         */
+        void read(String name, Listed tokens) {
+            if (!tokens.read) {
+                differences.add("fault of the reader: " + name + " never read the tokens it was handed");
+            }
+        }
+
+        /**
+         * That the caller's refusal, where this pass has one and its {@code syntax} was called, was handed
+         * {@code text}, the very text the write was given.
+         */
+        void handed(String name, CharSequence text) {
+            if (answering != null && answering.handed != null && answering.handed != text) {
+                differences.add(name + " handed its refusal's syntax another text than the one it was given");
+            }
+            if (answering != null) {
+                answering.handed = null;
+            }
         }
 
         /** The check of a write, true exactly where the write succeeds. */
@@ -294,12 +345,32 @@ final class HubWrites {
 
     /**
      * A case's judgement with the reader's own faults added: a refusal that states a count whose count no entry point
-     * compared, and each of {@code required}, the entry points the port has for the case, that no question asked.
+     * compared; each of {@code required}, the entry points the port has for the case, that no question asked; and each
+     * of the format's entry points asked other than as often as {@code entries}, the case's shape, asks it, which a
+     * call swapped for a sibling breaks ({@link Entries}).
      */
-    static List<String> judged(Case c, List<String> required, Supplier<List<String>> judge) {
+    static List<String> judged(Case c, List<String> required, Map<String, Integer> entries,
+                               Supplier<List<String>> judge) {
         JUDGED.incrementAndGet();
         CASE.set(new Tally());
-        List<String> differences = new ArrayList<>(judge.get());
+        Entries.begin();
+        List<String> differences;
+        Map<String, Integer> asked;
+        try {
+            differences = new ArrayList<>(judge.get());
+        } finally {
+            asked = Entries.end();
+        }
+        Set<String> names = new TreeSet<>(entries.keySet());
+        names.addAll(asked.keySet());
+        for (String name : names) {
+            int shaped = entries.getOrDefault(name, 0);
+            int called = asked.getOrDefault(name, 0);
+            if (shaped != called) {
+                differences.add("fault of the reader: it asked " + name + " " + called + " times, where the case's"
+                        + " shape asks it " + shaped);
+            }
+        }
         Tally tally = CASE.get();
         Refusal refused = c.refused();
         if (refused != null && refused.count() != null) {
@@ -322,17 +393,57 @@ final class HubWrites {
      * or null where it wrote. Anything else it throws is the case's failure, and is thrown.
      */
     static Answer answer(Runnable write) {
+        return caught(write).answer();
+    }
+
+    /** A write's refusal, or null where it wrote, and whether a caller's refusal answered it. */
+    record Caught(Answer answer, boolean answered) {
+    }
+
+    /** What {@link #answer} gives of {@code write}, and whether it came through a caller's refusal. */
+    static Caught caught(Runnable write) {
         try {
             write.run();
-            return null;
+            return new Caught(null, false);
         } catch (Answered e) {
-            return e.answer;
+            return new Caught(e.answer, true);
         } catch (JsonPointerTextException e) {
-            return Answer.refused(Kind.UNWRITABLE, e.reason().name(), null, null, null);
+            return new Caught(Answer.refused(Kind.UNWRITABLE, e.reason().name(), null, null, null), false);
         } catch (JsonPointerSyntaxException e) {
-            return Answer.refused(Kind.SYNTAX, e.reason().name(), e.index(), null, null);
+            return new Caught(Answer.refused(Kind.SYNTAX, e.reason().name(), e.index(), null, null), false);
         } catch (JsonPointerConstraintException e) {
-            return Answer.refused(Kind.CONSTRAINT, e.constraint().name(), null, e.count(), e.bound());
+            return new Caught(Answer.refused(Kind.CONSTRAINT, e.constraint().name(), null, e.count(), e.bound()),
+                    false);
+        }
+    }
+
+    /**
+     * A caller's tokens that note whether they were read: the library reads a list through its {@code toArray}, and
+     * so through {@link #get}, whatever the list.
+     */
+    static final class Listed extends AbstractList<CharSequence> {
+        private final List<String> tokens;
+        boolean read;
+
+        Listed(List<String> tokens) {
+            this.tokens = tokens;
+        }
+
+        @Override
+        public CharSequence get(int index) {
+            read = true;
+            return tokens.get(index);
+        }
+
+        @Override
+        public int size() {
+            return tokens.size();
+        }
+
+        @Override
+        public <T> T[] toArray(T[] into) {
+            read = true;
+            return super.toArray(into);
         }
     }
 
@@ -343,12 +454,19 @@ final class HubWrites {
     static final class Answering implements JsonPointerFormat.WriteRefusal {
         /** The format this refusal is built into. */
         JsonPointerFormat format;
+        /** The text its {@code syntax} was last handed, which {@link Judged#handed} reads and clears. */
+        CharSequence handed;
 
         /** A format of {@code builder}'s options with a new caller's refusal, which is told the format. */
         static JsonPointerFormat format(JsonPointerFormat.Builder builder) {
+            return of(builder).format;
+        }
+
+        /** A new caller's refusal, built into a format of {@code builder}'s options, which it is told. */
+        static Answering of(JsonPointerFormat.Builder builder) {
             Answering refusal = new Answering();
             refusal.format = builder.writeRefusal(refusal).build();
-            return refusal.format;
+            return refusal;
         }
 
         private RuntimeException answered(JsonPointerFormat handed, Answer answer) {
@@ -358,6 +476,7 @@ final class HubWrites {
 
         @Override
         public RuntimeException syntax(CharSequence text, JsonPointerFormat format, Reason reason, int index) {
+            handed = text;
             return answered(format, Answer.refused(Kind.SYNTAX, reason.name(), index, null, null));
         }
 

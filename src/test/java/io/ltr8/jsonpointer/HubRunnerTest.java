@@ -32,13 +32,20 @@ import io.ltr8.jsonpointer.JsonPointerConstraintException.Constraint;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
 import io.ltr8.vectors.HubSuite.Case;
 import io.ltr8.vectors.HubSuite.Refusal;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -49,28 +56,82 @@ import org.junit.jupiter.api.Test;
  */
 class HubRunnerTest {
 
+    /** How many entry points and questions each of {@link #SHAPES} is held to, and how many calls of the format. */
+    private static final List<Integer> REQUIRED = List.of(140, 98, 49, 34, 17, 8);
+    private static final List<Integer> ENTRIES = List.of(122, 98, 49, 28, 14, 8);
+
     private static final Answer LENGTH = Answer.refused(Kind.CONSTRAINT, "MAX_LENGTH", null, 5L, 3L);
     private static final Answer LONE = Answer.refused(Kind.UNWRITABLE, "LONE_SURROGATE", null, null, null);
     private static final Answer ESCAPE = Answer.refused(Kind.SYNTAX, "ESCAPE", 2, null, null);
 
+    /** A judgement of the pass of a caller's refusal, which the planted refusals below answer through. */
+    private static Judged judged(Answer expected, List<String> differences) {
+        return new Judged(expected, differences, Answering.of(JsonPointerFormat.builder()));
+    }
+
     /** The differences of one write to a sink, judged against {@code expected}. */
     private static List<String> write(Answer expected, Consumer<StringBuilder> write) {
         List<String> differences = new ArrayList<>();
-        new Judged(expected, differences).write("w", write);
+        judged(expected, differences).write("w", write);
         return differences;
     }
 
     /** The differences of one write into octets, judged against {@code expected}. */
     private static List<String> octets(Answer expected, ToIntFunction<byte[]> write) {
         List<String> differences = new ArrayList<>();
-        new Judged(expected, differences).octets("o", 16, write);
+        judged(expected, differences).octets("o", 16, write);
         return differences;
     }
 
     private static List<String> check(Answer expected, boolean writable) {
         List<String> differences = new ArrayList<>();
-        new Judged(expected, differences).check("c", writable);
+        judged(expected, differences).check("c", writable);
         return differences;
+    }
+
+    /**
+     * A write's pass is held to its refusal: of the library's, its exception, and of a caller's, the answer; a write
+     * of tokens to the list it was handed; and a caller's syntax to the very text the write was given.
+     */
+    @Test
+    void aWriteIsHeldToItsPassItsTokensAndItsText() {
+        JsonPointerFormat.Builder pointer = JsonPointerFormat.builder().maxLength(1);
+        List<String> d = new ArrayList<>();
+        new Judged(LENGTH, d).write("w", refusing(LENGTH));
+        assertFalse(d.isEmpty(), "the library's pass refused through a caller's refusal");
+        d.clear();
+        new Judged(Answer.refused(Kind.CONSTRAINT, "MAX_LENGTH", null, 2L, 1L), d)
+                .write("w", sink -> pointer.build().write(sink, "/a"));
+        assertEquals(List.of(), d);
+        Answering answering = Answering.of(pointer);
+        new Judged(Answer.refused(Kind.CONSTRAINT, "MAX_LENGTH", null, 2L, 1L), d, answering)
+                .write("w", sink -> pointer.build().write(sink, "/a"));
+        assertFalse(d.isEmpty(), "a caller's pass refused by the library's exception");
+        d.clear();
+        new Judged(Answer.refused(Kind.CONSTRAINT, "MAX_LENGTH", null, 2L, 1L), d, answering)
+                .write("w", sink -> answering.format.write(sink, "/a"));
+        assertEquals(List.of(), d);
+        Judged tokens = new Judged(Answer.written("/a"), d);
+        HubWrites.Listed read = new HubWrites.Listed(List.of("a"));
+        JsonPointerFormat.STANDARD.write(new StringBuilder(), read);
+        tokens.read("w", read);
+        assertEquals(List.of(), d);
+        tokens.read("w", new HubWrites.Listed(List.of("a")));
+        assertFalse(d.isEmpty(), "tokens never read");
+        d.clear();
+        HubWrites.Listed checked = new HubWrites.Listed(List.of("a"));
+        assertTrue(JsonPointerFormat.STANDARD.isWritable(checked));
+        tokens.read("c", checked);
+        assertEquals(List.of(), d);
+        Answering syntax = Answering.of(JsonPointerFormat.builder());
+        Judged text = new Judged(ESCAPE, d, syntax);
+        String given = "/a~";
+        text.write("w", sink -> syntax.format.write(sink, given));
+        text.handed("w", given);
+        assertEquals(List.of(), d);
+        text.write("w", sink -> syntax.format.write(sink, given));
+        text.handed("w", new String(given));
+        assertFalse(d.isEmpty(), "another text handed to a caller's syntax");
     }
 
     private static Consumer<StringBuilder> refusing(Answer answer) {
@@ -221,21 +282,21 @@ class HubRunnerTest {
         Case length = refusedCase("pointer", null, "/a", new Refusal(null, null, "max_length", false, 2L));
         int judged = HubWrites.judgedSince();
         int compared = HubWrites.comparedSince();
-        assertFalse(HubWrites.judged(length, List.of(), List::of).isEmpty(), "a count never compared");
+        assertFalse(HubWrites.judged(length, List.of(), Map.of(), List::of).isEmpty(), "a count never compared");
         assertEquals(compared, HubWrites.comparedSince());
-        assertEquals(List.of(), HubWrites.judged(length, List.of(), () -> {
+        assertEquals(List.of(), HubWrites.judged(length, List.of(), Map.of(), () -> {
             HubWrites.differs(2L, 2L);
             return List.of();
         }));
         assertEquals(compared + 1, HubWrites.comparedSince());
         assertEquals(judged + 2, HubWrites.judgedSince());
         Case accepted = new Case("t.2", "pointer", null, "/a", null, null, null, List.of("a"), "/a");
-        assertFalse(HubWrites.judged(accepted, List.of("w"), List::of).isEmpty(), "an entry point not asked");
-        assertEquals(List.of(), HubWrites.judged(accepted, List.of("w"), () -> {
+        assertFalse(HubWrites.judged(accepted, List.of("w"), Map.of(), List::of).isEmpty(), "an entry point not asked");
+        assertEquals(List.of(), HubWrites.judged(accepted, List.of("w"), Map.of(), () -> {
             HubWrites.ask("w");
             return List.of();
         }));
-        assertEquals(List.of(), HubWrites.judged(accepted, List.of("the format's w"), () -> {
+        assertEquals(List.of(), HubWrites.judged(accepted, List.of("the format's w"), Map.of(), () -> {
             HubWrites.whose("the format's ");
             HubWrites.ask("w");
             return List.of();
@@ -251,8 +312,117 @@ class HubRunnerTest {
         List<String> required = HubVectorsTest.required(accepted);
         assertTrue(required.size() > 40, required::toString);
         List<String> unasked = HubVectorsTest.judge(accepted, List::of);
-        assertEquals(required.stream().map(name -> "fault of the reader: it asked no " + name).toList(), unasked);
+        List<String> faults = new ArrayList<>();
+        HubVectorsTest.entries(required).forEach((entry, times) -> faults.add("fault of the reader: it asked " + entry
+                + " 0 times, where the case's shape asks it " + times));
+        required.forEach(name -> faults.add("fault of the reader: it asked no " + name));
+        assertEquals(faults, unasked);
         assertEquals(List.of(), HubVectorsTest.judge(accepted));
+        List<String> twice = HubVectorsTest.judge(accepted, () -> {
+            List<String> differences = HubVectorsTest.judgeCase(accepted);
+            Entries.isValid(JsonPointerFormat.STANDARD, "/a");
+            return differences;
+        });
+        assertTrue(twice.stream().anyMatch(f -> f.contains("isValid(CharSequence) ")), twice::toString);
+    }
+
+    /**
+     * A case of each shape: a text read, a text refused for its syntax and one for its length, a value written, and
+     * values refused for their length and for a lone surrogate.
+     */
+    private static final List<Case> SHAPES = List.of(
+            new Case("s.1", "pointer", null, "/a~1b", null, null, null, List.of("a/b"), "/a~1b"),
+            new Case("s.2", "pointer", null, "a", null, null, new Refusal("START", 0, null, false), null, null),
+            new Case("s.3", "pointer", Map.of("max_length", BigInteger.TWO), "/abc", null, null,
+                    new Refusal(null, null, "max_length", false, 4L), null, null),
+            new Case("s.4", "pointer", null, null, null, List.of("a"), null, null, "/a"),
+            new Case("s.5", "pointer", Map.of("max_length", BigInteger.TWO), null, null, List.of("a", "b"),
+                    new Refusal(null, null, "max_length", false, 4L), null, null),
+            new Case("s.6", "pointer", null, null, null, List.of("\uD800"),
+                    new Refusal("LONE_SURROGATE", null, null, false), null, null));
+
+    private static List<String> judgedShapes() {
+        List<String> differences = new ArrayList<>();
+        for (Case c : SHAPES) {
+            differences.addAll(HubVectorsTest.judge(c));
+        }
+        return differences;
+    }
+
+    /**
+     * Each entry point of the format answering wrongly alone, its value or its refusal, fails a case of some shape,
+     * and none planted fails none: every answer of every entry point is compared.
+     */
+    @Test
+    void everyEntryPointAnsweringWronglyAloneFails() {
+        assertEquals(List.of(), judgedShapes());
+        try {
+            for (String name : Entries.NAMES) {
+                for (boolean refusal : new boolean[] {false, true}) {
+                    Entries.plant(new Entries.Plant(name, refusal));
+                    assertFalse(judgedShapes().isEmpty(), () -> name + " answering a wrong "
+                            + (refusal ? "refusal" : "value"));
+                }
+            }
+        } finally {
+            Entries.plant(null);
+        }
+        assertEquals(List.of(), judgedShapes());
+        assertEquals(34, Entries.NAMES.size());
+        assertEquals(34, Set.copyOf(Entries.NAMES).size());
+    }
+
+    /**
+     * The entry points are the format's reads, writes and checks, each once: every method of {@link Entries} that
+     * takes a format first has the parameters of exactly one of the format's after it, and is named in
+     * {@link Entries#NAMES} by that method's signature.
+     */
+    @Test
+    void theEntryPointsAreTheFormatsReadsWritesAndChecks() {
+        Set<String> format = new TreeSet<>();
+        for (Method m : JsonPointerFormat.class.getMethods()) {
+            if (m.getDeclaringClass() == JsonPointerFormat.class && !Modifier.isStatic(m.getModifiers())
+                    && m.getParameterCount() > 0) {
+                format.add(signature(m));
+            }
+        }
+        List<String> entries = new ArrayList<>();
+        for (Method m : Entries.class.getDeclaredMethods()) {
+            Class<?>[] types = m.getParameterTypes();
+            if (m.isSynthetic() || types.length == 0 || types[0] != JsonPointerFormat.class) {
+                continue;
+            }
+            assertTrue(Modifier.isStatic(m.getModifiers()), m::toString);
+            List<String> of = new ArrayList<>();
+            for (Method f : JsonPointerFormat.class.getMethods()) {
+                Class<?>[] takes = f.getParameterTypes();
+                if (f.getName().equals(m.getName()) && takes.length == types.length - 1
+                        && IntStream.range(0, takes.length).allMatch(i -> takes[i].isAssignableFrom(types[i + 1]))) {
+                    of.add(signature(f));
+                }
+            }
+            assertEquals(1, of.size(), () -> m + " is of " + of);
+            entries.add(of.get(0));
+        }
+        assertEquals(format, new TreeSet<>(entries));
+        assertEquals(entries.size(), format.size(), "an entry point twice");
+        assertEquals(format, new TreeSet<>(Entries.NAMES));
+        assertEquals(Entries.NAMES.size(), format.size());
+    }
+
+    private static String signature(Method m) {
+        return m.getName() + Arrays.stream(m.getParameterTypes()).map(Class::getSimpleName)
+                .collect(Collectors.joining(", ", "(", ")"));
+    }
+
+    /** The entry points each shape asks, under each pass it is asked in, each as often as the shape asks it. */
+    @Test
+    void eachShapeAsksItsEntryPoints() {
+        List<Integer> sizes = SHAPES.stream().map(c -> HubVectorsTest.required(c).size()).toList();
+        List<Integer> entries = SHAPES.stream().map(c -> HubVectorsTest.entries(HubVectorsTest.required(c)).values()
+                .stream().mapToInt(Integer::intValue).sum()).toList();
+        assertEquals(REQUIRED, sizes);
+        assertEquals(ENTRIES, entries);
     }
 
     /** The README's writer's reasons and writer's options, held to the reader's declarations of each format. */
@@ -406,33 +576,100 @@ class HubRunnerTest {
                 () -> Optional.of(List.of("a")), d)).isEmpty(), "another text than the one wanted");
     }
 
+    /** The text a planted read through a caller's refusal is given, and the format it is of. */
+    private static final String GIVEN = "a";
+    private static final JsonPointerFormat TOLD = JsonPointerFormat.STANDARD;
+
     private static Told told(Refused refused, int from, int to) {
-        return new Told(refused, from, to);
+        return new Told(refused, GIVEN, from, to, TOLD);
+    }
+
+    /** A planted read through a caller's refusal of {@link #GIVEN} by {@link #TOLD}. */
+    private static List<String> told(Case c, int to, HubVectorsTest.Call call) {
+        return differences(d -> HubVectorsTest.functions("f", c, GIVEN, 0, 0, to, false, GIVEN, TOLD, null, call, d));
     }
 
     @Test
     void aReadThroughACallersRefusalSeesWhatTheRefusalIsHanded() {
-        assertEquals(List.of(), differences(d -> HubVectorsTest.functions("f", ACCEPTED, "/a", 0, 0, 2, false,
-                calls -> List.of("a"), d)));
-        assertFalse(differences(d -> HubVectorsTest.functions("f", ACCEPTED, "/a", 0, 0, 2, false,
-                calls -> List.of("b"), d)).isEmpty(), "other tokens");
-        assertFalse(differences(d -> HubVectorsTest.functions("f", REFUSED, "a", 0, 0, 1, false,
-                calls -> List.of("a"), d)).isEmpty(), "tokens of a refusal");
+        assertEquals(List.of(), told(ACCEPTED, 2, calls -> List.of("a")));
+        assertFalse(told(ACCEPTED, 2, calls -> List.of("b")).isEmpty(), "other tokens");
+        assertFalse(told(REFUSED, 1, calls -> List.of("a")).isEmpty(), "tokens of a refusal");
         Refused start = new Refused(Reason.START, 0, null, 0, 0);
-        assertEquals(List.of(), differences(d -> HubVectorsTest.functions("f", REFUSED, "a", 0, 0, 1, false,
-                calls -> {
-                    throw told(start, 0, 1);
-                }, d)));
-        assertFalse(differences(d -> HubVectorsTest.functions("f", REFUSED, "a", 0, 0, 1, false, calls -> {
+        assertEquals(List.of(), told(REFUSED, 1, calls -> {
+            throw told(start, 0, 1);
+        }));
+        assertFalse(told(REFUSED, 1, calls -> {
             throw told(start, 0, 2);
-        }, d)).isEmpty(), "another range handed");
-        assertFalse(differences(d -> HubVectorsTest.functions("f", REFUSED, "a", 0, 0, 1, false, calls -> {
+        }).isEmpty(), "another range handed");
+        assertFalse(told(REFUSED, 1, calls -> {
             throw told(new Refused(Reason.ESCAPE, 0, null, 0, 0), 0, 1);
-        }, d)).isEmpty(), "another reason handed");
-        assertFalse(differences(d -> HubVectorsTest.functions("f", REFUSED, "a", 0, 0, 1, false, calls -> {
+        }).isEmpty(), "another reason handed");
+        assertFalse(told(REFUSED, 1, calls -> {
             calls[0]++;
             throw told(start, 0, 1);
-        }, d)).isEmpty(), "a token folded of a text refused");
+        }).isEmpty(), "a token folded of a text refused");
+        assertFalse(told(REFUSED, 1, calls -> {
+            throw new Told(start, GIVEN, 0, 1, JsonPointerFormat.FRAGMENT);
+        }).isEmpty(), "another format handed");
+        assertFalse(told(REFUSED, 1, calls -> {
+            throw new Told(start, new StringBuilder(GIVEN), 0, 1, TOLD);
+        }).isEmpty(), "another text handed, of the same characters");
+        List<String> started = List.of(HubVectorsTest.START, "a");
+        assertEquals(List.of(), differences(d -> HubVectorsTest.functions("f", ACCEPTED, GIVEN, 0, 0, 2, false, GIVEN,
+                TOLD, started, calls -> started, d)));
+        assertFalse(differences(d -> HubVectorsTest.functions("f", ACCEPTED, GIVEN, 0, 0, 2, false, GIVEN, TOLD,
+                started, calls -> List.of("a"), d)).isEmpty(), "a read from a start that folds without it");
+        byte[] octets = {'/', (byte) 0xC3};
+        assertTrue(HubVectorsTest.handed("/\u00C3", octets));
+        assertFalse(HubVectorsTest.handed("/\u00C3\u0000", octets), "a view of another length");
+        assertFalse(HubVectorsTest.handed("/C", octets), "a view of other characters");
+        assertFalse(HubVectorsTest.handed(null, octets), "no view");
+    }
+
+    /** A fold handed the text a read must never hand it collects that it was, so that the read differs. */
+    @Test
+    void aFoldHandedAnotherTextThanTheOneReadSaysSo() {
+        String text = "/a";
+        assertEquals(List.of("a"), JsonPointerFormat.STANDARD.readValue("x/a", 1, 3, HubVectorsTest.collect(null,
+                text)));
+        assertEquals(List.of(HubVectorsTest.HANDED_OTHER, "a"), JsonPointerFormat.STANDARD.readValue(text,
+                HubVectorsTest.collect(null, text)));
+        int[] calls = new int[1];
+        JsonPointerFormat.STANDARD.readValue(text, HubVectorsTest.collect(calls, null));
+        assertEquals(1, calls[0]);
+    }
+
+    /** A recording buffer holds a read of a range to the range. */
+    @Test
+    void aRecordingSeesAReadOfAnotherTextOrOutsideItsRange() {
+        List<String> d = new ArrayList<>();
+        HubVectorsTest.Recording read = new HubVectorsTest.Recording("x/a~");
+        JsonPointerFormat.STANDARD.readJsonPointer(read, 1, 3);
+        read.judge("r", 1, 3, false, d);
+        assertEquals(List.of(), d);
+        HubVectorsTest.Recording idle = new HubVectorsTest.Recording("x/a~");
+        idle.judge("r", 1, 3, false, d);
+        assertFalse(d.isEmpty(), "a range never read");
+        d.clear();
+        idle.judge("r", 1, 3, true, d);
+        assertEquals(List.of(), d, "a range never read, refused for its length");
+        idle.judge("r", 1, 1, false, d);
+        assertEquals(List.of(), d, "an empty range");
+        HubVectorsTest.Recording outside = new HubVectorsTest.Recording("x/a~");
+        JsonPointerFormat.STANDARD.tryReadJsonPointer(outside, 1, 4);
+        outside.judge("r", 1, 3, false, d);
+        assertFalse(d.isEmpty(), "a read past the range");
+        d.clear();
+        HubVectorsTest.Recording copied = new HubVectorsTest.Recording("x/a~");
+        assertEquals("x/a~", copied.toString());
+        copied.judge("r", 1, 3, false, d);
+        assertFalse(d.isEmpty(), "the whole buffer copied");
+        d.clear();
+        HubVectorsTest.Recording sub = new HubVectorsTest.Recording("x/a~");
+        sub.getChars(1, 3, new char[2], 0);
+        assertEquals("/a", sub.subSequence(1, 3).toString());
+        sub.judge("r", 1, 3, false, d);
+        assertEquals(List.of(), d);
     }
 
     @Test

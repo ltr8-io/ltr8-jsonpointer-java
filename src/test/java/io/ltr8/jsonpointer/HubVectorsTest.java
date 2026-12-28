@@ -34,6 +34,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -41,9 +42,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
@@ -89,6 +92,43 @@ class HubVectorsTest {
     /** The spellings out of bounds of the suite at {@code SUITE_PIN}, as its README lists them. It changes with the pin. */
     static final int OUT_OF_BOUNDS = 2;
 
+    /** How often the suite at {@code SUITE_PIN} asks each of the format's entry points. It changes with the pin. */
+    static final Map<String, Integer> ASKED = Map.ofEntries(
+            Map.entry("isValid(CharSequence)", 5_292),
+            Map.entry("isValid(CharSequence, int, int)", 10_584),
+            Map.entry("isValid(byte[], int, int)", 6_112),
+            Map.entry("isWritable(CharSequence)", 12_296),
+            Map.entry("isWritable(JsonPointer)", 6_138),
+            Map.entry("isWritable(List)", 6_234),
+            Map.entry("readJsonPointer(CharSequence)", 15_006),
+            Map.entry("readJsonPointer(CharSequence, int, int)", 21_168),
+            Map.entry("readJsonPointer(byte[], int, int)", 12_224),
+            Map.entry("readString(CharSequence)", 5_292),
+            Map.entry("readString(CharSequence, int, int)", 10_584),
+            Map.entry("readString(byte[], int, int)", 6_112),
+            Map.entry("readValue(CharSequence, JsonPointerValue)", 10_584),
+            Map.entry("readValue(CharSequence, Object, JsonPointerValue)", 5_292),
+            Map.entry("readValue(CharSequence, int, int, JsonPointerValue)", 10_584),
+            Map.entry("readValue(CharSequence, int, int, Object, JsonPointerValue)", 21_168),
+            Map.entry("readValue(byte[], int, int, JsonPointerValue)", 12_224),
+            Map.entry("readValue(byte[], int, int, Object, JsonPointerValue)", 12_224),
+            Map.entry("tryReadJsonPointer(CharSequence)", 5_292),
+            Map.entry("tryReadJsonPointer(CharSequence, int, int)", 10_584),
+            Map.entry("tryReadJsonPointer(byte[], int, int)", 6_112),
+            Map.entry("tryReadString(CharSequence)", 5_292),
+            Map.entry("tryReadString(CharSequence, int, int)", 10_584),
+            Map.entry("tryReadString(byte[], int, int)", 6_112),
+            Map.entry("tryReadValue(CharSequence, JsonPointerValue)", 5_292),
+            Map.entry("tryReadValue(CharSequence, Object, JsonPointerValue)", 5_292),
+            Map.entry("tryReadValue(CharSequence, int, int, JsonPointerValue)", 10_584),
+            Map.entry("tryReadValue(CharSequence, int, int, Object, JsonPointerValue)", 10_584),
+            Map.entry("tryReadValue(byte[], int, int, JsonPointerValue)", 6_112),
+            Map.entry("tryReadValue(byte[], int, int, Object, JsonPointerValue)", 6_112),
+            Map.entry("write(StringBuilder, JsonPointer)", 6_138),
+            Map.entry("write(StringBuilder, List)", 6_234),
+            Map.entry("write(StringBuilder, String)", 12_296),
+            Map.entry("write(byte[], int, JsonPointer)", 6_138));
+
     private static final String FORMATS_OWN = "the format's ";
     private static final String CONSTANTS = "the constant's ";
     private static final String THROWN = "thrown ";
@@ -109,18 +149,22 @@ class HubVectorsTest {
         }
     }
 
-    /** What a told refusal throws, carrying what it was told. */
+    /** What a told refusal throws, carrying what it was told: the refusal, the text, its range and the format. */
     static final class Told extends RuntimeException {
 
         final Refused refused;
+        final CharSequence text;
         final int from;
         final int to;
+        final JsonPointerFormat format;
 
-        Told(Refused refused, int from, int to) {
+        Told(Refused refused, CharSequence text, int from, int to, JsonPointerFormat format) {
             super(null, null, false, false);
             this.refused = refused;
+            this.text = text;
             this.from = from;
             this.to = to;
+            this.format = format;
         }
     }
 
@@ -129,13 +173,13 @@ class HubVectorsTest {
         @Override
         public RuntimeException syntax(CharSequence text, int from, int to, JsonPointerFormat format, Reason reason,
                 int index) {
-            return new Told(new Refused(reason, index, null, 0, 0), from, to);
+            return new Told(new Refused(reason, index, null, 0, 0), text, from, to, format);
         }
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
                 Constraint constraint, long count, long bound) {
-            return new Told(new Refused(null, 0, constraint, count, bound), from, to);
+            return new Told(new Refused(null, 0, constraint, count, bound), text, from, to, format);
         }
     };
 
@@ -172,7 +216,7 @@ class HubVectorsTest {
 
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
-        return tests(HubSuite.casesDirectory(), COUNTS, COUNTED, OUT_OF_BOUNDS, HubVectorsTest::judge);
+        return tests(HubSuite.casesDirectory(), COUNTS, COUNTED, OUT_OF_BOUNDS, ASKED, HubVectorsTest::judge);
     }
 
     /**
@@ -182,13 +226,24 @@ class HubVectorsTest {
      * {@code outOfBounds}. The reader's own tests give it a planted suite and a judge of their own.
      */
     static List<DynamicTest> tests(Path cases, Counts counts, int counted, int outOfBounds, Judge judge) {
+        return tests(cases, counts, counted, outOfBounds, null, judge);
+    }
+
+    /**
+     * {@link #tests}, holding the count of each of the format's entry points asked over the suite to {@code asked}
+     * where it is given: every one asked, and none less or more often than the suite at the pin asks it.
+     */
+    static List<DynamicTest> tests(Path cases, Counts counts, int counted, int outOfBounds, Map<String, Integer> asked,
+                                   Judge judge) {
         HubWrites.beginSuite();
+        Entries.reset();
         List<DynamicTest> tests = new ArrayList<>(HubSuite.tests(cases, HUB, FORMATS, c -> List.of(), Set.of(),
                 counts, judge));
         tests.add(DynamicTest.dynamicTest("the README's writer's reasons and writer's options", () -> {
             List<String> faults = writers(Files.readString(cases.resolve("README.md"), StandardCharsets.UTF_8), FORMATS);
             assertEquals(List.of(), faults, String.join("\n", faults));
         }));
+        tests.add(DynamicTest.dynamicTest("the entry points asked", () -> asked(asked)));
         tests.add(DynamicTest.dynamicTest("the reader's own tallies", () -> {
             assertEquals(counts.run(), HubWrites.judgedSince(),
                     "fault of the reader: the cases judged with the reader's own faults, against the cases run");
@@ -198,6 +253,19 @@ class HubVectorsTest {
                     "fault of the reader: the spellings out of bounds met, against the suite's at the pin");
         }));
         return tests;
+    }
+
+    /**
+     * Holds the count of each entry point asked since the suite began to {@code expected}, where it is given: every
+     * one of the format's is asked, and each as often as the suite at the pin asks it.
+     */
+    static void asked(Map<String, Integer> expected) {
+        if (expected == null) {
+            return;
+        }
+        assertEquals(new TreeMap<>(expected), new TreeMap<>(Entries.counted()), "fault of the reader: the count of"
+                + " each entry point asked over the suite, against the suite's at the pin");
+        assertEquals(Set.copyOf(Entries.NAMES), expected.keySet(), "fault of the reader: an entry point never asked");
     }
 
     private static final Pattern ROW = Pattern.compile("\\| `([A-Za-z0-9_]+)` \\| ([^|]*) \\|.*");
@@ -247,12 +315,111 @@ class HubVectorsTest {
         return judge(c, () -> judgeCase(c));
     }
 
-    /** {@code judgement} of {@code c}, held to every entry point and question the port has for the case. */
+    /**
+     * {@code judgement} of {@code c}, held to every entry point and question the port has for the case, and to how
+     * often its shape asks each of the format's entry points.
+     */
     static List<String> judge(Case c, Supplier<List<String>> judgement) {
-        return HubWrites.judged(c, required(c), judgement);
+        List<String> required = required(c);
+        return HubWrites.judged(c, required, entries(required), judgement);
     }
 
-    private static List<String> judgeCase(Case c) {
+    /** How often {@code required} asks each of the format's entry points, {@link Entries#NAMES}. */
+    static Map<String, Integer> entries(List<String> required) {
+        Map<String, Integer> entries = new TreeMap<>();
+        for (String name : required) {
+            String entry = entry(name);
+            if (entry != null) {
+                entries.merge(entry, 1, Integer::sum);
+            }
+        }
+        return entries;
+    }
+
+    private static final Pattern QUESTION = Pattern.compile(
+            "(?:the format's |the constant's )?(?:without (?:min|max)_length: )?(?:thrown |answered )?(.*)");
+
+    /**
+     * The entry point of the format that the question {@code name} asks, one of {@link Entries#NAMES}, or null of a
+     * question of a value, which asks none.
+     */
+    static String entry(String name) {
+        Matcher asked = QUESTION.matcher(name);
+        if (!asked.matches()) {
+            throw new IllegalStateException(name);
+        }
+        String base = asked.group(1);
+        if (QUESTIONS.contains(base)) {
+            return null;
+        }
+        String entry = ENTRIES.get(base);
+        if (entry == null) {
+            throw new IllegalStateException("fault of the reader: no entry point is named for " + name);
+        }
+        return entry;
+    }
+
+    /** The questions asked of no entry point of the format. */
+    private static final Set<String> QUESTIONS = Set.of("JsonPointer.of(List) and child()",
+            "tokens(), size() and token(i)", "parent()", "the pointer of no tokens", "fragment()", "fragmentOctets()",
+            "text()", "toString()", "textOctets()", "the parent's text", "the parent's child", "build",
+            "isArrayIndex(token)", "isArrayIndex(String, from, to)", "arrayIndex(token)", "arrayIndex(String, from, to)",
+            "isAfterLast(token)", "isAfterLast(String, from, to)");
+
+    /** The entry point each question of the format asks. */
+    private static final Map<String, String> ENTRIES = entries();
+
+    private static Map<String, String> entries() {
+        Map<String, String> entries = new TreeMap<>();
+        String pointer = "readJsonPointer(CharSequence)";
+        String value = "readValue(CharSequence, JsonPointerValue)";
+        List.of("readJsonPointer(String)", "readJsonPointer(StringBuilder)",
+                "the pointer read, against JsonPointer.of(accepted)", "written read again")
+                .forEach(name -> entries.put(name, pointer));
+        entries.put("readValue(text, fold)", value);
+        entries.put("readValue(text, fold), told", value);
+        entries.put("readValue(text, start, fold)", "readValue(CharSequence, Object, JsonPointerValue)");
+        entries.put("tryReadJsonPointer(String)", "tryReadJsonPointer(CharSequence)");
+        entries.put("isValid(String)", "isValid(CharSequence)");
+        entries.put("tryReadValue(text, fold)", "tryReadValue(CharSequence, JsonPointerValue)");
+        entries.put("tryReadValue(text, start, fold)", "tryReadValue(CharSequence, Object, JsonPointerValue)");
+        entries.put("readString(String)", "readString(CharSequence)");
+        entries.put("tryReadString(StringBuilder)", "tryReadString(CharSequence)");
+        for (String kind : List.of("String", "recording")) {
+            List<String> ranged = rangedReads(kind);
+            List<String> to = List.of("readJsonPointer(CharSequence, int, int)", "readString(CharSequence, int, int)",
+                    "readValue(CharSequence, int, int, JsonPointerValue)",
+                    "readValue(CharSequence, int, int, Object, JsonPointerValue)",
+                    "tryReadJsonPointer(CharSequence, int, int)", "isValid(CharSequence, int, int)",
+                    "tryReadString(CharSequence, int, int)", "tryReadValue(CharSequence, int, int, JsonPointerValue)",
+                    "tryReadValue(CharSequence, int, int, Object, JsonPointerValue)",
+                    "readValue(CharSequence, int, int, Object, JsonPointerValue)",
+                    "readJsonPointer(CharSequence, int, int)");
+            for (int i = 0; i < ranged.size(); i++) {
+                entries.put(ranged.get(i), to.get(i));
+            }
+        }
+        for (String kind : List.of("UTF-8", "octets")) {
+            List<String> octets = octetReads(kind);
+            List<String> to = List.of("readJsonPointer(byte[], int, int)", "readJsonPointer(byte[], int, int)",
+                    "readValue(byte[], int, int, JsonPointerValue)",
+                    "readValue(byte[], int, int, Object, JsonPointerValue)", "readString(byte[], int, int)",
+                    "tryReadJsonPointer(byte[], int, int)", "isValid(byte[], int, int)", "tryReadString(byte[], int, int)",
+                    "tryReadValue(byte[], int, int, JsonPointerValue)",
+                    "tryReadValue(byte[], int, int, Object, JsonPointerValue)",
+                    "readValue(byte[], int, int, JsonPointerValue)",
+                    "readValue(byte[], int, int, Object, JsonPointerValue)");
+            for (int i = 0; i < octets.size(); i++) {
+                entries.put(octets.get(i), to.get(i));
+            }
+        }
+        List.of("write(StringBuilder, JsonPointer)", "write(byte[], int, JsonPointer)", "isWritable(JsonPointer)",
+                "write(StringBuilder, List)", "isWritable(List)", "write(StringBuilder, String)",
+                "isWritable(CharSequence)").forEach(name -> entries.put(name, name));
+        return Map.copyOf(entries);
+    }
+
+    static List<String> judgeCase(Case c) {
         List<String> differences = new ArrayList<>();
         HubWrites.whose("");
         if (c.format().equals("array-index")) {
@@ -288,15 +455,29 @@ class HubVectorsTest {
 
     // ---- What the runner asks of each case, which it is held to ----
 
-    private static final List<String> TEXT_READS = List.of("readJsonPointer(String)",
-            "readJsonPointer(StringBuilder)", "readJsonPointer(String, from, to)", "readString(String, from, to)",
-            "readValue(text, fold)", "readValue(text, start, fold)", "readValue(StringBuilder, from, to, fold)",
-            "readValue(String, from, to, start, fold)", "tryReadJsonPointer(String)",
-            "tryReadJsonPointer(String, from, to)", "isValid(String)", "isValid(String, from, to)",
-            "tryReadString(String, from, to)", "tryReadValue(String, from, to, fold)",
-            "tryReadValue(String, start, fold)", "readValue(text, fold), told",
-            "readValue(StringBuilder, from, to, start, fold), told", "readJsonPointer(String, from, to), told",
-            "readString(String)", "tryReadString(StringBuilder)");
+    /** The reads of a whole text, of a {@code String} or a {@code StringBuilder}. */
+    private static final List<String> WHOLE_READS = List.of("readJsonPointer(String)",
+            "readJsonPointer(StringBuilder)", "readValue(text, fold)", "readValue(text, start, fold)",
+            "tryReadJsonPointer(String)", "isValid(String)", "tryReadValue(text, fold)",
+            "tryReadValue(text, start, fold)", "readValue(text, fold), told", "readString(String)",
+            "tryReadString(StringBuilder)");
+
+    /**
+     * The reads of a range of a larger text of {@code kind}: a {@code String}, or a {@link Recording} of it, which
+     * the library reads as any {@code CharSequence} and not by the fast path of a {@code String}.
+     */
+    private static List<String> rangedReads(String kind) {
+        return List.of("readJsonPointer(" + kind + ", from, to)", "readString(" + kind + ", from, to)",
+                "readValue(" + kind + ", from, to, fold)", "readValue(" + kind + ", from, to, start, fold)",
+                "tryReadJsonPointer(" + kind + ", from, to)", "isValid(" + kind + ", from, to)",
+                "tryReadString(" + kind + ", from, to)", "tryReadValue(" + kind + ", from, to, fold)",
+                "tryReadValue(" + kind + ", from, to, start, fold)", "readValue(" + kind + ", from, to, start, fold), told",
+                "readJsonPointer(" + kind + ", from, to), told");
+    }
+
+    /** Every read of a text, whole and of a range of a {@code String} and of a {@link Recording}. */
+    private static final List<String> TEXT_READS = Stream.of(WHOLE_READS, rangedReads("String"),
+            rangedReads("recording")).flatMap(List::stream).toList();
 
     private static List<String> octetReads(String kind) {
         return List.of("readJsonPointer(byte[] " + kind + ", 0, length)", "readJsonPointer(byte[] " + kind
@@ -415,13 +596,13 @@ class HubVectorsTest {
         if (c.accepted() != null && c.input() != null) {
             List<String> tokens = strings(c.accepted());
             made(tokens, differences);
-            JsonPointer read = format.readJsonPointer(c.input());
+            JsonPointer read = Entries.readJsonPointer(format, c.input());
             same("the pointer read, against JsonPointer.of(accepted)", JsonPointer.of(tokens), read, differences);
             readValue(c, fragment, format, own, read, differences);
             own(fragment, read, c.written(), differences);
             derived(fragment, read, c.written(), differences);
             JsonPointerFormat again = options(fragment, c, Set.of("min_length")).build();
-            same("written read again", read, again.readJsonPointer(c.written()), differences);
+            same("written read again", read, Entries.readJsonPointer(again, c.written()), differences);
         }
         differences.forEach(difference -> every.add(whose + difference));
     }
@@ -483,21 +664,25 @@ class HubVectorsTest {
     private static void given(Case c, JsonPointerFormat format, List<String> differences) {
         String text = c.input();
         new Read("readString(String)", text, 0, false, () -> {
-            String read = format.readString(text);
+            String read = Entries.readString(format, text);
             return List.of(read == text ? read : "a copy of the String it was given");
         }, List.of(text)).judge(c, differences);
         tried("tryReadString(StringBuilder)", c, List.of(text),
-                () -> format.tryReadString(new StringBuilder(text)).map(List::of), differences);
+                () -> Entries.tryReadString(format, new StringBuilder(text)).map(List::of), differences);
         Answer expected = c.accepted() != null ? Answer.written(text)
                 : HubWrites.expected(c.refused(), WRITER_REASONS, c.refused().index() == null ? null
                         : Case.utf16(text, c.refused().index())).bounded(c.format(), c.options());
         writes("", format, expected, differences, (mode, f, j) -> {
-            j.write(mode + "write(StringBuilder, String)", sink -> f.write(sink, text));
-            j.check(mode + "isWritable(CharSequence)", f.isWritable(text));
+            j.write(mode + "write(StringBuilder, String)", sink -> Entries.write(f, sink, text));
+            j.handed(mode + "write(StringBuilder, String)", text);
+            j.check(mode + "isWritable(CharSequence)", Entries.isWritable(f, text));
         });
     }
 
-    /** The text as a {@code String} and a {@code StringBuilder}, whole and over a range of a larger text. */
+    /**
+     * The text as a {@code String} and a {@code StringBuilder}, whole; and over a range of a larger text, of a
+     * {@code String} and again of a {@link Recording} of it, which holds each read of a range to the range.
+     */
     private static void text(Case c, boolean fragment, JsonPointerFormat format, JsonPointerFormat telling,
                              List<Read> reads, List<String> differences) {
         String text = c.input();
@@ -505,36 +690,158 @@ class HubVectorsTest {
         String buffer = before + text + (fragment ? AFTER_FRAGMENT : AFTER_TEXT);
         int from = before.length();
         int to = from + text.length();
-        reads.add(new Read("readJsonPointer(String)", text, 0, false, () -> format.readJsonPointer(text).tokens()));
+        reads.add(new Read("readJsonPointer(String)", text, 0, false,
+                () -> Entries.readJsonPointer(format, text).tokens()));
         reads.add(new Read("readJsonPointer(StringBuilder)", text, 0, false,
-                () -> format.readJsonPointer(new StringBuilder(text)).tokens()));
-        reads.add(new Read("readJsonPointer(String, from, to)", text, from, false,
-                () -> format.readJsonPointer(buffer, from, to).tokens()));
-        reads.add(new Read("readString(String, from, to)", text, from, false,
-                () -> List.of(format.readString(buffer, from, to)), List.of(text)));
-        reads.add(new Read("readValue(text, fold)", text, 0, false, () -> format.readValue(text, collect(null))));
+                () -> Entries.readJsonPointer(format, new StringBuilder(text)).tokens()));
+        reads.add(new Read("readValue(text, fold)", text, 0, false,
+                () -> Entries.readValue(format, text, collect(null, buffer))));
         reads.add(new Read("readValue(text, start, fold)", text, 0, false,
-                () -> format.readValue(text, new ArrayList<>(), collect(null))));
-        reads.add(new Read("readValue(StringBuilder, from, to, fold)", text, from, false,
-                () -> format.readValue(new StringBuilder(buffer), from, to, collect(null))));
-        reads.add(new Read("readValue(String, from, to, start, fold)", text, from, false,
-                () -> format.readValue(buffer, from, to, new ArrayList<>(), collect(null))));
-        present("tryReadJsonPointer(String)", format.tryReadJsonPointer(text), c, differences);
-        present("tryReadJsonPointer(String, from, to)", format.tryReadJsonPointer(buffer, from, to), c, differences);
-        verdict("isValid(String)", format.isValid(text), c, differences);
-        verdict("isValid(String, from, to)", format.isValid(buffer, from, to), c, differences);
-        verdict("tryReadString(String, from, to)", format.tryReadString(buffer, from, to).isPresent(), c, differences);
-        tried("tryReadValue(String, from, to, fold)", c,
-                () -> refused(format).tryReadValue(buffer, from, to, collect(null)), differences);
-        tried("tryReadValue(String, start, fold)", c,
-                () -> refused(format).tryReadValue(text, new ArrayList<>(), collect(null)), differences);
-        functions("readValue(text, fold), told", c, text, 0, 0, text.length(), false,
-                calls -> telling.readValue(text, collect(calls)), differences);
-        functions("readValue(StringBuilder, from, to, start, fold), told", c, text, from, from, to, false,
-                calls -> telling.readValue(new StringBuilder(buffer), from, to, new ArrayList<>(), collect(calls)),
+                () -> Entries.readValue(format, text, start(), collect(null, buffer)), started(c)));
+        present("tryReadJsonPointer(String)", Entries.tryReadJsonPointer(format, text), c, differences);
+        verdict("isValid(String)", Entries.isValid(format, text), c, differences);
+        tried("tryReadValue(text, fold)", c, () -> Entries.tryReadValue(refused(format), text, collect(null, buffer)),
                 differences);
-        functions("readJsonPointer(String, from, to), told", c, text, from, from, to, false,
-                calls -> telling.readJsonPointer(buffer, from, to).tokens(), differences);
+        tried("tryReadValue(text, start, fold)", c, started(c),
+                () -> Entries.tryReadValue(refused(format), text, start(), collect(null, buffer)), differences);
+        functions("readValue(text, fold), told", c, text, 0, 0, text.length(), false, text, telling, null,
+                calls -> Entries.readValue(telling, text, collect(calls, buffer)), differences);
+        ranged(c, format, telling, text, from, to, "String", name -> buffer, reads, differences);
+        Map<String, Recording> recordings = new LinkedHashMap<>();
+        rangedReads("recording").forEach(name -> recordings.put(name, new Recording(buffer)));
+        List<Read> recorded = new ArrayList<>();
+        ranged(c, format, telling, text, from, to, "recording", recordings::get, recorded, differences);
+        recorded.forEach(read -> read.judge(c, differences));
+        boolean idle = c.refused() != null && c.refused().constraint() != null;
+        recordings.forEach((name, recording) -> recording.judge(name, from, to, idle, differences));
+    }
+
+    /**
+     * Every read of the range {@code [from, to)} of a larger text that holds {@code text} there, each of the text
+     * {@code buffer} gives for its name. A fold is told that it must never be handed the whole text, which a read of
+     * the range is never given.
+     */
+    private static void ranged(Case c, JsonPointerFormat format, JsonPointerFormat telling, String text, int from,
+                               int to, String kind, Function<String, CharSequence> buffer, List<Read> reads,
+                               List<String> differences) {
+        String read = "readJsonPointer(" + kind + ", from, to)";
+        reads.add(new Read(read, text, from, false,
+                () -> Entries.readJsonPointer(format, buffer.apply(read), from, to).tokens()));
+        String string = "readString(" + kind + ", from, to)";
+        reads.add(new Read(string, text, from, false,
+                () -> List.of(Entries.readString(format, buffer.apply(string), from, to)), List.of(text)));
+        String value = "readValue(" + kind + ", from, to, fold)";
+        reads.add(new Read(value, text, from, false,
+                () -> Entries.readValue(format, buffer.apply(value), from, to, collect(null, text))));
+        String started = "readValue(" + kind + ", from, to, start, fold)";
+        reads.add(new Read(started, text, from, false,
+                () -> Entries.readValue(format, buffer.apply(started), from, to, start(), collect(null, text)),
+                started(c)));
+        String tryRead = "tryReadJsonPointer(" + kind + ", from, to)";
+        present(tryRead, Entries.tryReadJsonPointer(format, buffer.apply(tryRead), from, to), c, differences);
+        String valid = "isValid(" + kind + ", from, to)";
+        verdict(valid, Entries.isValid(format, buffer.apply(valid), from, to), c, differences);
+        String tryString = "tryReadString(" + kind + ", from, to)";
+        tried(tryString, c, List.of(text),
+                () -> Entries.tryReadString(format, buffer.apply(tryString), from, to).map(List::of), differences);
+        String tryValue = "tryReadValue(" + kind + ", from, to, fold)";
+        tried(tryValue, c,
+                () -> Entries.tryReadValue(refused(format), buffer.apply(tryValue), from, to, collect(null, text)),
+                differences);
+        String tryStarted = "tryReadValue(" + kind + ", from, to, start, fold)";
+        tried(tryStarted, c, started(c), () -> Entries.tryReadValue(refused(format), buffer.apply(tryStarted), from, to,
+                start(), collect(null, text)), differences);
+        String toldStarted = "readValue(" + kind + ", from, to, start, fold), told";
+        CharSequence startedGiven = buffer.apply(toldStarted);
+        functions(toldStarted, c, text, from, from, to, false, startedGiven, telling, started(c),
+                calls -> Entries.readValue(telling, startedGiven, from, to, start(), collect(calls, text)), differences);
+        String toldRead = "readJsonPointer(" + kind + ", from, to), told";
+        CharSequence readGiven = buffer.apply(toldRead);
+        functions(toldRead, c, text, from, from, to, false, readGiven, telling, null,
+                calls -> Entries.readJsonPointer(telling, readGiven, from, to).tokens(), differences);
+    }
+
+    /** A token a fold's start holds, which a read given that start folds the case's tokens after. */
+    static final String START = "(the start)";
+
+    /** A start for a read, holding {@link #START}. */
+    private static List<String> start() {
+        return new ArrayList<>(List.of(START));
+    }
+
+    /** The tokens a read from {@link #start} folds: {@link #START}, then the case's; null for a case refused. */
+    static List<String> started(Case c) {
+        if (c.accepted() == null) {
+            return null;
+        }
+        List<String> tokens = new ArrayList<>(List.of(START));
+        tokens.addAll(strings(c.accepted()));
+        return tokens;
+    }
+
+    /**
+     * A caller's buffer that notes the characters of it read, by {@code charAt}, {@code getChars},
+     * {@code subSequence} or {@code toString}. A read of a range of it that read none of the range was asked of
+     * another text, and one that read outside the range read what it was not given.
+     */
+    static final class Recording implements CharSequence {
+        private final String text;
+        int low = Integer.MAX_VALUE;
+        int high = -1;
+
+        Recording(String text) {
+            this.text = text;
+        }
+
+        private void touch(int from, int to) {
+            if (to > from) {
+                low = Math.min(low, from);
+                high = Math.max(high, to - 1);
+            }
+        }
+
+        @Override
+        public int length() {
+            return text.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            touch(index, index + 1);
+            return text.charAt(index);
+        }
+
+        /** {@code CharSequence.getChars} from JDK 25, which a builder's append may call. */
+        public void getChars(int from, int to, char[] into, int at) {
+            touch(from, to);
+            text.getChars(from, to, into, at);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            touch(start, end);
+            return text.substring(start, end);
+        }
+
+        @Override
+        public String toString() {
+            touch(0, text.length());
+            return text;
+        }
+
+        /**
+         * What is wrong of a read named {@code name} of the range {@code [from, to)} of this buffer, as it read it.
+         * {@code idle} is whether reading nothing is right: of a text refused for its length, which is judged before
+         * anything else of it, and of a long one from its length in units alone.
+         */
+        void judge(String name, int from, int to, boolean idle, List<String> differences) {
+            if (high >= 0 && (low < from || high >= to)) {
+                differences.add(name + " read the buffer from " + low + " to " + high + ", outside its range [" + from
+                        + ", " + to + ")");
+            } else if (high < 0 && to > from && !idle) {
+                differences.add("fault of the reader: " + name + " never read the buffer it was given");
+            }
+        }
     }
 
     /**
@@ -556,28 +863,29 @@ class HubVectorsTest {
         String decoded = text != null ? text
                 : new String(octets, fragment ? StandardCharsets.ISO_8859_1 : StandardCharsets.UTF_8);
         reads.add(new Read("readJsonPointer(byte[] " + kind + ", 0, length)", text, 0, true,
-                () -> format.readJsonPointer(octets, 0, octets.length).tokens()));
+                () -> Entries.readJsonPointer(format, octets, 0, octets.length).tokens()));
         reads.add(new Read("readJsonPointer(byte[] " + kind + ", from, to)", text, from, true,
-                () -> format.readJsonPointer(buffer, from, to).tokens()));
+                () -> Entries.readJsonPointer(format, buffer, from, to).tokens()));
         reads.add(new Read("readValue(byte[] " + kind + ", from, to, fold)", text, from, true,
-                () -> format.readValue(buffer, from, to, collect(null))));
+                () -> Entries.readValue(format, buffer, from, to, collect(null, null))));
         reads.add(new Read("readValue(byte[] " + kind + ", from, to, start, fold)", text, from, true,
-                () -> format.readValue(buffer, from, to, new ArrayList<>(), collect(null))));
+                () -> Entries.readValue(format, buffer, from, to, start(), collect(null, null)), started(c)));
         reads.add(new Read("readString(byte[] " + kind + ", from, to)", text, from, true,
-                () -> List.of(format.readString(buffer, from, to)), List.of(decoded)));
-        present("tryReadJsonPointer(byte[] " + kind + ")", format.tryReadJsonPointer(buffer, from, to), c,
+                () -> List.of(Entries.readString(format, buffer, from, to)), List.of(decoded)));
+        present("tryReadJsonPointer(byte[] " + kind + ")", Entries.tryReadJsonPointer(format, buffer, from, to), c,
                 differences);
-        verdict("isValid(byte[] " + kind + ")", format.isValid(buffer, from, to), c, differences);
-        verdict("tryReadString(byte[] " + kind + ")", format.tryReadString(buffer, from, to).isPresent(), c,
-                differences);
+        verdict("isValid(byte[] " + kind + ")", Entries.isValid(format, buffer, from, to), c, differences);
+        tried("tryReadString(byte[] " + kind + ")", c, List.of(decoded),
+                () -> Entries.tryReadString(format, buffer, from, to).map(List::of), differences);
         tried("tryReadValue(byte[] " + kind + ", from, to, fold)", c,
-                () -> refused(format).tryReadValue(buffer, from, to, collect(null)), differences);
-        tried("tryReadValue(byte[] " + kind + ", from, to, start, fold)", c,
-                () -> refused(format).tryReadValue(buffer, from, to, new ArrayList<>(), collect(null)), differences);
-        functions("readValue(byte[] " + kind + ", from, to, fold), told", c, text, from, from, to, true,
-                calls -> telling.readValue(buffer, from, to, collect(calls)), differences);
-        functions("readValue(byte[] " + kind + ", from, to, start, fold), told", c, text, from, from, to, true,
-                calls -> telling.readValue(buffer, from, to, new ArrayList<>(), collect(calls)), differences);
+                () -> Entries.tryReadValue(refused(format), buffer, from, to, collect(null, null)), differences);
+        tried("tryReadValue(byte[] " + kind + ", from, to, start, fold)", c, started(c),
+                () -> Entries.tryReadValue(refused(format), buffer, from, to, start(), collect(null, null)), differences);
+        functions("readValue(byte[] " + kind + ", from, to, fold), told", c, text, from, from, to, true, buffer,
+                telling, null, calls -> Entries.readValue(telling, buffer, from, to, collect(calls, null)), differences);
+        functions("readValue(byte[] " + kind + ", from, to, start, fold), told", c, text, from, from, to, true, buffer,
+                telling, started(c), calls -> Entries.readValue(telling, buffer, from, to, start(), collect(calls, null)),
+                differences);
     }
 
     /** The format of the same form and options, whose read refusal fails the test where it is called. */
@@ -591,14 +899,22 @@ class HubVectorsTest {
                 .maxLength(format.maxLength());
     }
 
+    /** What a fold collects where it is handed the text it must never be handed. */
+    static final String HANDED_OTHER = "(a token of another text than the one read)";
+
     /**
      * A fold that collects the tokens it is handed, from a list of its own where a read is given none, counting its
-     * calls where {@code calls} is given.
+     * calls where {@code calls} is given. The library hands a fold the caller's own sequence where a token needs no
+     * decoding, so a fold handed {@code never}, the whole text where a range of a larger one is read or the larger
+     * one where the whole text is, collects {@link #HANDED_OTHER} too: the read was asked of another text.
      */
-    private static JsonPointerValue<List<String>> collect(int[] calls) {
+    static JsonPointerValue<List<String>> collect(int[] calls, CharSequence never) {
         return JsonPointerValue.of(ArrayList::new, (tokens, token, from, to) -> {
             if (calls != null) {
                 calls[0]++;
+            }
+            if (never != null && token == never) {
+                tokens.add(HANDED_OTHER);
             }
             tokens.add(token.subSequence(from, to).toString());
             return tokens;
@@ -697,7 +1013,8 @@ class HubVectorsTest {
      * A read through a format bound to a refusal that tells: the refusal receives what the exception would carry, and
      * the range it was given, and the fold is never called for a text refused.
      */
-    static void functions(String name, Case c, String text, int offset, int from, int to, boolean octets, Call call,
+    static void functions(String name, Case c, String text, int offset, int from, int to, boolean octets,
+                          Object given, JsonPointerFormat format, List<String> wanted, Call call,
                           List<String> differences) {
         HubWrites.ask(name);
         int[] calls = new int[1];
@@ -709,17 +1026,43 @@ class HubVectorsTest {
                 differences.add(name + " handed its refusal the range [" + told.from + ", " + told.to + "), not ["
                         + from + ", " + to + ")");
             }
+            if (told.format != format) {
+                differences.add(name + " handed its refusal another format than the one that refused");
+            }
+            if (!handed(told.text, given)) {
+                differences.add(name + " handed its refusal another text than the one it was given");
+            }
             refused(name, c, text, offset, octets, told.refused, differences);
             if (calls[0] != 0) {
                 differences.add(name + " folded " + calls[0] + " tokens of a text it refused");
             }
             return;
         }
+        List<String> tokens = wanted != null ? wanted : c.accepted() == null ? null : strings(c.accepted());
         if (c.accepted() == null) {
             differences.add(name + " accepted " + show(read) + ", expected " + expected(c));
-        } else if (!read.equals(strings(c.accepted()))) {
-            differences.add(name + " read " + show(read) + ", expected " + show(strings(c.accepted())));
+        } else if (!read.equals(tokens)) {
+            differences.add(name + " read " + show(read) + ", expected " + show(tokens));
         }
+    }
+
+    /**
+     * Whether a read's refusal was handed what the read was given: the very sequence, or, of octets, a view of the
+     * whole array, each character the octet of its value.
+     */
+    static boolean handed(CharSequence text, Object given) {
+        if (given instanceof byte[] octets) {
+            if (text == null || text.length() != octets.length) {
+                return false;
+            }
+            for (int i = 0; i < octets.length; i++) {
+                if (text.charAt(i) != (octets[i] & 0xFF)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return text == given;
     }
 
     @FunctionalInterface
@@ -763,7 +1106,8 @@ class HubVectorsTest {
     private static void writes(String label, JsonPointerFormat format, Answer expected, List<String> differences,
                                Pass pass) {
         pass.ask(label + THROWN, format, new Judged(expected, differences));
-        pass.ask(label + ANSWERED, Answering.format(same(format)), new Judged(expected, differences));
+        Answering answering = Answering.of(same(format));
+        pass.ask(label + ANSWERED, answering.format, new Judged(expected, differences, answering));
     }
 
     /**
@@ -776,16 +1120,21 @@ class HubVectorsTest {
         int size = HubWrites.AT + 4 + (spelled == null ? 0 : spelled.getBytes(StandardCharsets.UTF_8).length);
         writes(label, format, expected, differences, (mode, f, j) -> {
             if (pointer != null) {
-                j.write(mode + "write(StringBuilder, JsonPointer)", sink -> f.write(sink, pointer));
-                j.octets(mode + "write(byte[], int, JsonPointer)", size, into -> f.write(into, HubWrites.AT,
+                j.write(mode + "write(StringBuilder, JsonPointer)", sink -> Entries.write(f, sink, pointer));
+                j.octets(mode + "write(byte[], int, JsonPointer)", size, into -> Entries.write(f, into, HubWrites.AT,
                         pointer));
-                j.check(mode + "isWritable(JsonPointer)", f.isWritable(pointer));
+                j.check(mode + "isWritable(JsonPointer)", Entries.isWritable(f, pointer));
             }
-            j.write(mode + "write(StringBuilder, List)", sink -> f.write(sink, tokens));
-            j.check(mode + "isWritable(List)", f.isWritable(tokens));
+            HubWrites.Listed written = new HubWrites.Listed(tokens);
+            j.write(mode + "write(StringBuilder, List)", sink -> Entries.write(f, sink, written));
+            j.read(mode + "write(StringBuilder, List)", written);
+            HubWrites.Listed checked = new HubWrites.Listed(tokens);
+            j.check(mode + "isWritable(List)", Entries.isWritable(f, checked));
+            j.read(mode + "isWritable(List)", checked);
             if (text != null) {
-                j.write(mode + "write(StringBuilder, String)", sink -> f.write(sink, text));
-                j.check(mode + "isWritable(CharSequence)", f.isWritable(text));
+                j.write(mode + "write(StringBuilder, String)", sink -> Entries.write(f, sink, text));
+                j.handed(mode + "write(StringBuilder, String)", text);
+                j.check(mode + "isWritable(CharSequence)", Entries.isWritable(f, text));
             }
         });
     }
