@@ -419,14 +419,14 @@ class HubRunnerTest {
                 .collect(Collectors.joining(", ", "(", ")"));
     }
 
-    /**
-     * Each ranged entry point read from 0, or to the end of the text it is given, alone, fails a case of some shape:
-     * the text before and after each range is not empty, and every ranged answer is compared.
-     */
     /** The ranged entry points by the names counted, each class of text they are asked of apart. */
     private static final List<String> RANGED_NAMES = HubVectorsTest.ASKED.keySet().stream()
             .filter(n -> Entries.ranged().contains(n.replaceFirst("\\[\\w+]$", ""))).sorted().toList();
 
+    /**
+     * Each ranged entry point read from 0, or to the end of the text it is given, alone, fails a case of some shape:
+     * the text before and after each range is not empty, and every ranged answer is compared.
+     */
     @Test
     void everyRangedEntryPointReadingOutsideItsRangeAloneFails() {
         assertEquals(27, RANGED_NAMES.size(), RANGED_NAMES::toString);
