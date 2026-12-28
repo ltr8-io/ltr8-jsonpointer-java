@@ -67,12 +67,18 @@ final class Entries {
             "write(byte[], int, JsonPointer)",
             "isWritable(CharSequence)", "isWritable(JsonPointer)", "isWritable(List)");
 
-    /** What a plant makes wrong: an entry point's value, its refusal, or the range it reads. */
+    /**
+     * What a plant makes wrong: an entry point's value, its refusal, or the range it reads, from 0, to the end of its
+     * text, or, of a recording buffer, one character past it as well.
+     */
     enum Kind {
-        VALUE, REFUSAL, FROM_ZERO, TO_END
+        VALUE, REFUSAL, FROM_ZERO, TO_END, PEEK
     }
 
-    /** Which entry point a test plants wrong, and what of it. */
+    /**
+     * Which entry point a test plants wrong, and what of it. A range is planted by the name counted, with the class of
+     * its text, so that each class it is asked of is planted alone.
+     */
     record Plant(String name, Kind kind) {
     }
 
@@ -142,14 +148,20 @@ final class Entries {
         Object[] all = new Object[args.length + 1];
         all[0] = f;
         System.arraycopy(args, 0, all, 1, args.length);
-        if (RANGED.contains(name) && plant != null && plant.name().equals(name)) {
+        String counted = TEXTS.contains(name) ? name + "[" + args[0].getClass().getSimpleName() + "]" : name;
+        if (RANGED.contains(name) && plant != null && plant.name().equals(counted)) {
+            // A read that peeks one past its range, which only the recording's judgement can see.
+            if (plant.kind() == Kind.PEEK && args[0] instanceof HubVectorsTest.Recording recording
+                    && (int) args[2] < recording.length()) {
+                recording.charAt((int) args[2]);
+            }
             if (plant.kind() == Kind.FROM_ZERO) {
                 all[2] = 0;
             } else if (plant.kind() == Kind.TO_END) {
                 all[3] = args[0] instanceof byte[] octets ? octets.length : ((CharSequence) args[0]).length();
             }
         }
-        told(TEXTS.contains(name) ? name + "[" + args[0].getClass().getSimpleName() + "]" : name);
+        told(counted);
         try {
             return (T) handle.invokeWithArguments(all);
         } catch (RuntimeException e) {
@@ -200,6 +212,14 @@ final class Entries {
     /** The signatures of the format's public methods found by reflection, which {@link #NAMES} must be. */
     static Set<String> reflected() {
         return Set.copyOf(HANDLES.keySet());
+    }
+
+    /** The signature of the method each handle calls, by the name it is looked up under. */
+    static Map<String, String> handled() {
+        Map<String, String> handled = new TreeMap<>();
+        HANDLES.forEach((name, handle) -> handled.put(name,
+                signature(MethodHandles.reflectAs(Method.class, handle))));
+        return handled;
     }
 
     /** The signatures of {@code counted}, names counted with the class of their text. */

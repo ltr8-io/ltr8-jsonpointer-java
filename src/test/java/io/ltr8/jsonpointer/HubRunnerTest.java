@@ -409,6 +409,8 @@ class HubRunnerTest {
         assertEquals(entries.size(), format.size(), "an entry point twice");
         assertEquals(format, new TreeSet<>(Entries.NAMES));
         assertEquals(format, Entries.reflected());
+        assertEquals(format, Entries.handled().keySet());
+        Entries.handled().forEach((name, of) -> assertEquals(name, of, "the handle looked up under " + name));
         assertEquals(Entries.NAMES.size(), format.size());
     }
 
@@ -421,14 +423,23 @@ class HubRunnerTest {
      * Each ranged entry point read from 0, or to the end of the text it is given, alone, fails a case of some shape:
      * the text before and after each range is not empty, and every ranged answer is compared.
      */
+    /** The ranged entry points by the names counted, each class of text they are asked of apart. */
+    private static final List<String> RANGED_NAMES = HubVectorsTest.ASKED.keySet().stream()
+            .filter(n -> Entries.ranged().contains(n.replaceFirst("\\[\\w+]$", ""))).sorted().toList();
+
     @Test
     void everyRangedEntryPointReadingOutsideItsRangeAloneFails() {
+        assertEquals(27, RANGED_NAMES.size(), RANGED_NAMES::toString);
+        assertEquals(9, RANGED_NAMES.stream().filter(n -> n.endsWith("[Recording]")).count());
+        assertEquals(9, RANGED_NAMES.stream().filter(n -> n.endsWith("[String]")).count());
         assertEquals(List.of(), judgedShapes());
         assertEquals(18, Entries.ranged().size(), Entries.ranged()::toString);
         assertTrue(Set.copyOf(Entries.NAMES).containsAll(Entries.ranged()));
         try {
-            for (String name : Entries.ranged()) {
-                for (Entries.Kind kind : List.of(Entries.Kind.FROM_ZERO, Entries.Kind.TO_END)) {
+            for (String name : RANGED_NAMES) {
+                for (Entries.Kind kind : name.endsWith("[Recording]")
+                        ? List.of(Entries.Kind.FROM_ZERO, Entries.Kind.TO_END, Entries.Kind.PEEK)
+                        : List.of(Entries.Kind.FROM_ZERO, Entries.Kind.TO_END)) {
                     Entries.plant(new Entries.Plant(name, kind));
                     assertFalse(judgedShapes().isEmpty(), () -> name + " read " + kind);
                 }

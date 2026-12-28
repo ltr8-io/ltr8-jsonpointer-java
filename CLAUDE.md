@@ -300,14 +300,15 @@ Each is easy to break silently; the test that holds it is named.
   and to its count compared, and the suite to the cases judged, the counts compared and the spellings out of bounds
   met, at their figures at the pin, and the README's writer's reasons and writer's options to the reader's own
   (`HubWrites.judged`, `HubVectorsTest.tests`, `HubVectorsTest.writers`). The reader asks the format only through
-  `Entries`, one method for each of the format's reads, writes and checks, which counts each as it is called and
-  calls the format through the handle its counted name looks up, with the class of the text where one form takes
-  several: each case is held to how often its shape asks each, and the suite to each one's count at the pin, so a
-  call swapped for a sibling is a fault (`HubVectorsTest.entries`, `HubVectorsTest.ASKED`). Each ranged entry point
-  is planted reading from 0 and to the end of its text. A write's pass is held to its refusal,
-  the write by tokens and its check to the list they are handed, and a ranged read of a recording buffer to its
-  range. A tally cannot see a comparison turned off, so `HubRunnerTest` plants a wrong answer of each kind the reader
-  compares, each entry point answering wrongly alone (`everyEntryPointAnsweringWronglyAloneFails`), and each builder
-  of an expected answer; `HubSuiteCapabilitiesTest` and `HubSuiteCaseFaultsTest` plant faults of the suite; and
+  `Entries`, one method for each of the format's reads, writes and checks, which counts each as it is called and calls
+  the format through the handle its counted name looks up, with the class of the text where one form takes several:
+  each case is held to how often its shape asks each, and the suite to each one's count at the pin, so a call swapped
+  for a sibling is a fault (`HubVectorsTest.entries`, `HubVectorsTest.ASKED`). Each ranged entry point is planted
+  reading from 0 and to the end of its text, under each class of text it is asked of, and a recording buffer read one
+  past its range; each handle is held to the name it is looked up under. A write's pass is held to its refusal, the
+  write by tokens and its check to the list they are handed, and a ranged read of a recording buffer to its range. A
+  tally cannot see a comparison turned off, so `HubRunnerTest` plants a wrong answer of each kind the reader compares,
+  each entry point answering wrongly alone (`everyEntryPointAnsweringWronglyAloneFails`), and each builder of an
+  expected answer; `HubSuiteCapabilitiesTest` and `HubSuiteCaseFaultsTest` plant faults of the suite; and
   `HubSuiteEntryTest` and `HubVectorsEntryTest` run the entry points over a planted suite, and a README of another
   version. Moving the pin moves `HubVectorsTest.ASKED`.
