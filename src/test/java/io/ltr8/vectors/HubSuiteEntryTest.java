@@ -1,6 +1,8 @@
 package io.ltr8.vectors;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -65,6 +67,30 @@ class HubSuiteEntryTest {
         } catch (AssertionFailedError e) {
             return e;
         }
+    }
+
+    /**
+     * The reader reads version 3 alone: a README stating another version, or none before the contract, is refused,
+     * and the entry point refuses that suite before any case is judged.
+     */
+    @Test
+    void aSuiteOfAnotherVersionIsRefused(@TempDir Path dir) throws Throwable {
+        Path cases = suite(dir, 1);
+        assertNull(HubSuite.version(cases));
+        String readme = Files.readString(cases.resolve("README.md"), StandardCharsets.UTF_8);
+        for (String other : List.of("version 2", "version 4", "version 30")) {
+            Files.writeString(cases.resolve("README.md"), readme.replace("version 3 of", other + " of"),
+                    StandardCharsets.UTF_8);
+            assertEquals("fault of the suite: it is written to " + other + " of the case format; this reader reads"
+                    + " version 3", HubSuite.version(cases));
+            Throwable refused = run(cases);
+            assertTrue(refused != null && refused.getMessage().contains("written to " + other), other);
+        }
+        Files.writeString(cases.resolve("README.md"), readme.replace("The cases are written to version 3 of the case"
+                + " format.\n", "").replace("<!-- common: end -->", "The cases are written to version 3 of the case"
+                + " format.\n<!-- common: end -->"), StandardCharsets.UTF_8);
+        assertTrue(HubSuite.version(cases).contains("states no version"), "a version quoted in the contract alone");
+        assertEquals(Set.of(3), HubSuite.READS);
     }
 
     @Test

@@ -299,7 +299,13 @@ Each is easy to break silently; the test that holds it is named.
 - **The reader proves its own comparisons.** Each case is held to every entry point and question the port has for it
   and to its count compared, and the suite to the cases judged, the counts compared and the spellings out of bounds
   met, at their figures at the pin, and the README's writer's reasons and writer's options to the reader's own
-  (`HubWrites.judged`, `HubVectorsTest.tests`, `HubVectorsTest.writers`). A tally cannot see a comparison
-  turned off, so `HubRunnerTest` plants a wrong answer of each kind the reader compares, and each builder of an
-  expected answer; `HubSuiteCapabilitiesTest` and `HubSuiteCaseFaultsTest` plant faults of the suite; and
-  `HubSuiteEntryTest` and `HubVectorsEntryTest` run the entry points over a planted suite.
+  (`HubWrites.judged`, `HubVectorsTest.tests`, `HubVectorsTest.writers`). The reader asks the format only through
+  `Entries`, one method for each of the format's reads, writes and checks, which counts each as it is called: each
+  case is held to how often its shape asks each, and the suite to each one's count at the pin, so a call swapped for
+  a sibling is a fault (`HubVectorsTest.entries`, `HubVectorsTest.ASKED`). A write's pass is held to its refusal,
+  the write by tokens and its check to the list they are handed, and a ranged read of a recording buffer to its
+  range. A tally cannot see a comparison turned off, so `HubRunnerTest` plants a wrong answer of each kind the reader
+  compares, each entry point answering wrongly alone (`everyEntryPointAnsweringWronglyAloneFails`), and each builder
+  of an expected answer; `HubSuiteCapabilitiesTest` and `HubSuiteCaseFaultsTest` plant faults of the suite; and
+  `HubSuiteEntryTest` and `HubVectorsEntryTest` run the entry points over a planted suite, and a README of another
+  version. Moving the pin moves `HubVectorsTest.ASKED`.
