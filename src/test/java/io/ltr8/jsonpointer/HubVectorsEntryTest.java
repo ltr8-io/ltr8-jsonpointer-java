@@ -145,9 +145,10 @@ class HubVectorsEntryTest {
         Path cases = suite(dir, "/a");
         assertNull(run(cases, 1, 1, HubVectorsTest::judge));
         Map<String, Integer> asked = Entries.counted();
-        assertEquals(Set.copyOf(Entries.NAMES), asked.keySet(), "the planted suite asks every entry point");
+        assertEquals(Set.copyOf(Entries.NAMES), Entries.bases(asked.keySet()),
+                "the planted suite asks every entry point");
         assertNull(run(cases, 1, 1, asked, HubVectorsTest::judge));
-        for (String name : List.of("readJsonPointer(CharSequence, int, int)", "write(StringBuilder, List)")) {
+        for (String name : List.of("readJsonPointer(CharSequence, int, int)[Recording]", "write(StringBuilder, List)")) {
             for (int by : new int[] {1, -1}) {
                 Map<String, Integer> wrong = new TreeMap<>(asked);
                 wrong.merge(name, by, Integer::sum);

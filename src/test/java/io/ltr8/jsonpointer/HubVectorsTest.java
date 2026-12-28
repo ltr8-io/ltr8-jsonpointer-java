@@ -85,6 +85,11 @@ class HubVectorsTest {
     private static final String AFTER_FRAGMENT = "1F#";
     private static final String AROUND_TOKEN = "9";
 
+    /** The texts before and after each range read, of characters and of octets, none of them empty. */
+    static final List<String> AROUND = List.of(BEFORE_TEXT, AFTER_TEXT, BEFORE_FRAGMENT, AFTER_FRAGMENT,
+            new String(BEFORE_TEXT_OCTETS, StandardCharsets.ISO_8859_1),
+            new String(AFTER_TEXT_OCTETS, StandardCharsets.ISO_8859_1));
+
     /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and none skipped. It changes with the pin. */
     static final Counts COUNTS = new Counts(4031, Map.of());
     /** The cases of the suite at {@code SUITE_PIN} that state a count, each compared. It changes with the pin. */
@@ -92,36 +97,49 @@ class HubVectorsTest {
     /** The spellings out of bounds of the suite at {@code SUITE_PIN}, as its README lists them. It changes with the pin. */
     static final int OUT_OF_BOUNDS = 2;
 
-    /** How often the suite at {@code SUITE_PIN} asks each of the format's entry points. It changes with the pin. */
+    /**
+     * How often the suite at {@code SUITE_PIN} asks each of the format's entry points, by the name {@link Entries}
+     * counts. It changes with the pin.
+     */
     static final Map<String, Integer> ASKED = Map.ofEntries(
-            Map.entry("isValid(CharSequence)", 5_292),
-            Map.entry("isValid(CharSequence, int, int)", 10_584),
+            Map.entry("isValid(CharSequence)[String]", 5_292),
+            Map.entry("isValid(CharSequence, int, int)[Recording]", 5_292),
+            Map.entry("isValid(CharSequence, int, int)[String]", 5_292),
             Map.entry("isValid(byte[], int, int)", 6_112),
-            Map.entry("isWritable(CharSequence)", 12_296),
+            Map.entry("isWritable(CharSequence)[String]", 12_296),
             Map.entry("isWritable(JsonPointer)", 6_138),
             Map.entry("isWritable(List)", 6_234),
-            Map.entry("readJsonPointer(CharSequence)", 15_006),
-            Map.entry("readJsonPointer(CharSequence, int, int)", 21_168),
+            Map.entry("readJsonPointer(CharSequence)[StringBuilder]", 5_292),
+            Map.entry("readJsonPointer(CharSequence)[String]", 9_714),
+            Map.entry("readJsonPointer(CharSequence, int, int)[Recording]", 10_584),
+            Map.entry("readJsonPointer(CharSequence, int, int)[String]", 10_584),
             Map.entry("readJsonPointer(byte[], int, int)", 12_224),
-            Map.entry("readString(CharSequence)", 5_292),
-            Map.entry("readString(CharSequence, int, int)", 10_584),
+            Map.entry("readString(CharSequence)[String]", 5_292),
+            Map.entry("readString(CharSequence, int, int)[Recording]", 5_292),
+            Map.entry("readString(CharSequence, int, int)[String]", 5_292),
             Map.entry("readString(byte[], int, int)", 6_112),
-            Map.entry("readValue(CharSequence, JsonPointerValue)", 10_584),
-            Map.entry("readValue(CharSequence, Object, JsonPointerValue)", 5_292),
-            Map.entry("readValue(CharSequence, int, int, JsonPointerValue)", 10_584),
-            Map.entry("readValue(CharSequence, int, int, Object, JsonPointerValue)", 21_168),
+            Map.entry("readValue(CharSequence, JsonPointerValue)[String]", 10_584),
+            Map.entry("readValue(CharSequence, Object, JsonPointerValue)[String]", 5_292),
+            Map.entry("readValue(CharSequence, int, int, JsonPointerValue)[Recording]", 5_292),
+            Map.entry("readValue(CharSequence, int, int, JsonPointerValue)[String]", 5_292),
+            Map.entry("readValue(CharSequence, int, int, Object, JsonPointerValue)[Recording]", 10_584),
+            Map.entry("readValue(CharSequence, int, int, Object, JsonPointerValue)[String]", 10_584),
             Map.entry("readValue(byte[], int, int, JsonPointerValue)", 12_224),
             Map.entry("readValue(byte[], int, int, Object, JsonPointerValue)", 12_224),
-            Map.entry("tryReadJsonPointer(CharSequence)", 5_292),
-            Map.entry("tryReadJsonPointer(CharSequence, int, int)", 10_584),
+            Map.entry("tryReadJsonPointer(CharSequence)[String]", 5_292),
+            Map.entry("tryReadJsonPointer(CharSequence, int, int)[Recording]", 5_292),
+            Map.entry("tryReadJsonPointer(CharSequence, int, int)[String]", 5_292),
             Map.entry("tryReadJsonPointer(byte[], int, int)", 6_112),
-            Map.entry("tryReadString(CharSequence)", 5_292),
-            Map.entry("tryReadString(CharSequence, int, int)", 10_584),
+            Map.entry("tryReadString(CharSequence)[StringBuilder]", 5_292),
+            Map.entry("tryReadString(CharSequence, int, int)[Recording]", 5_292),
+            Map.entry("tryReadString(CharSequence, int, int)[String]", 5_292),
             Map.entry("tryReadString(byte[], int, int)", 6_112),
-            Map.entry("tryReadValue(CharSequence, JsonPointerValue)", 5_292),
-            Map.entry("tryReadValue(CharSequence, Object, JsonPointerValue)", 5_292),
-            Map.entry("tryReadValue(CharSequence, int, int, JsonPointerValue)", 10_584),
-            Map.entry("tryReadValue(CharSequence, int, int, Object, JsonPointerValue)", 10_584),
+            Map.entry("tryReadValue(CharSequence, JsonPointerValue)[String]", 5_292),
+            Map.entry("tryReadValue(CharSequence, Object, JsonPointerValue)[String]", 5_292),
+            Map.entry("tryReadValue(CharSequence, int, int, JsonPointerValue)[Recording]", 5_292),
+            Map.entry("tryReadValue(CharSequence, int, int, JsonPointerValue)[String]", 5_292),
+            Map.entry("tryReadValue(CharSequence, int, int, Object, JsonPointerValue)[Recording]", 5_292),
+            Map.entry("tryReadValue(CharSequence, int, int, Object, JsonPointerValue)[String]", 5_292),
             Map.entry("tryReadValue(byte[], int, int, JsonPointerValue)", 6_112),
             Map.entry("tryReadValue(byte[], int, int, Object, JsonPointerValue)", 6_112),
             Map.entry("write(StringBuilder, JsonPointer)", 6_138),
@@ -166,6 +184,11 @@ class HubVectorsTest {
             this.to = to;
             this.format = format;
         }
+    }
+
+    /** The format of {@code builder}'s options whose read refusals are a caller's, each a {@link Told}. */
+    static JsonPointerFormat telling(JsonPointerFormat.Builder builder) {
+        return builder.readRefusal(TELLING).build();
     }
 
     private static final ReadRefusal TELLING = new ReadRefusal() {
@@ -243,7 +266,9 @@ class HubVectorsTest {
             List<String> faults = writers(Files.readString(cases.resolve("README.md"), StandardCharsets.UTF_8), FORMATS);
             assertEquals(List.of(), faults, String.join("\n", faults));
         }));
-        tests.add(DynamicTest.dynamicTest("the entry points asked", () -> asked(asked)));
+        if (asked != null) {
+            tests.add(DynamicTest.dynamicTest("the entry points asked", () -> asked(asked)));
+        }
         tests.add(DynamicTest.dynamicTest("the reader's own tallies", () -> {
             assertEquals(counts.run(), HubWrites.judgedSince(),
                     "fault of the reader: the cases judged with the reader's own faults, against the cases run");
@@ -260,12 +285,10 @@ class HubVectorsTest {
      * one of the format's is asked, and each as often as the suite at the pin asks it.
      */
     static void asked(Map<String, Integer> expected) {
-        if (expected == null) {
-            return;
-        }
         assertEquals(new TreeMap<>(expected), new TreeMap<>(Entries.counted()), "fault of the reader: the count of"
                 + " each entry point asked over the suite, against the suite's at the pin");
-        assertEquals(Set.copyOf(Entries.NAMES), expected.keySet(), "fault of the reader: an entry point never asked");
+        assertEquals(Set.copyOf(Entries.NAMES), Entries.bases(expected.keySet()),
+                "fault of the reader: an entry point never asked");
     }
 
     private static final Pattern ROW = Pattern.compile("\\| `([A-Za-z0-9_]+)` \\| ([^|]*) \\|.*");
@@ -366,26 +389,30 @@ class HubVectorsTest {
             "isArrayIndex(token)", "isArrayIndex(String, from, to)", "arrayIndex(token)", "arrayIndex(String, from, to)",
             "isAfterLast(token)", "isAfterLast(String, from, to)");
 
-    /** The entry point each question of the format asks. */
+    /**
+     * The entry point each question of the format asks, by the name {@link Entries} counts: the signature, and the
+     * class of the text where the format's method takes a {@code CharSequence} first.
+     */
     private static final Map<String, String> ENTRIES = entries();
 
     private static Map<String, String> entries() {
         Map<String, String> entries = new TreeMap<>();
         String pointer = "readJsonPointer(CharSequence)";
-        String value = "readValue(CharSequence, JsonPointerValue)";
-        List.of("readJsonPointer(String)", "readJsonPointer(StringBuilder)",
-                "the pointer read, against JsonPointer.of(accepted)", "written read again")
-                .forEach(name -> entries.put(name, pointer));
+        String value = "readValue(CharSequence, JsonPointerValue)[String]";
+        List.of("readJsonPointer(String)", "the pointer read, against JsonPointer.of(accepted)", "written read again")
+                .forEach(name -> entries.put(name, pointer + "[String]"));
+        entries.put("readJsonPointer(StringBuilder)", pointer + "[StringBuilder]");
         entries.put("readValue(text, fold)", value);
         entries.put("readValue(text, fold), told", value);
-        entries.put("readValue(text, start, fold)", "readValue(CharSequence, Object, JsonPointerValue)");
-        entries.put("tryReadJsonPointer(String)", "tryReadJsonPointer(CharSequence)");
-        entries.put("isValid(String)", "isValid(CharSequence)");
-        entries.put("tryReadValue(text, fold)", "tryReadValue(CharSequence, JsonPointerValue)");
-        entries.put("tryReadValue(text, start, fold)", "tryReadValue(CharSequence, Object, JsonPointerValue)");
-        entries.put("readString(String)", "readString(CharSequence)");
-        entries.put("tryReadString(StringBuilder)", "tryReadString(CharSequence)");
+        entries.put("readValue(text, start, fold)", "readValue(CharSequence, Object, JsonPointerValue)[String]");
+        entries.put("tryReadJsonPointer(String)", "tryReadJsonPointer(CharSequence)[String]");
+        entries.put("isValid(String)", "isValid(CharSequence)[String]");
+        entries.put("tryReadValue(text, fold)", "tryReadValue(CharSequence, JsonPointerValue)[String]");
+        entries.put("tryReadValue(text, start, fold)", "tryReadValue(CharSequence, Object, JsonPointerValue)[String]");
+        entries.put("readString(String)", "readString(CharSequence)[String]");
+        entries.put("tryReadString(StringBuilder)", "tryReadString(CharSequence)[StringBuilder]");
         for (String kind : List.of("String", "recording")) {
+            String host = kind.equals("String") ? "[String]" : "[Recording]";
             List<String> ranged = rangedReads(kind);
             List<String> to = List.of("readJsonPointer(CharSequence, int, int)", "readString(CharSequence, int, int)",
                     "readValue(CharSequence, int, int, JsonPointerValue)",
@@ -396,7 +423,7 @@ class HubVectorsTest {
                     "readValue(CharSequence, int, int, Object, JsonPointerValue)",
                     "readJsonPointer(CharSequence, int, int)");
             for (int i = 0; i < ranged.size(); i++) {
-                entries.put(ranged.get(i), to.get(i));
+                entries.put(ranged.get(i), to.get(i) + host);
             }
         }
         for (String kind : List.of("UTF-8", "octets")) {
@@ -416,6 +443,7 @@ class HubVectorsTest {
         List.of("write(StringBuilder, JsonPointer)", "write(byte[], int, JsonPointer)", "isWritable(JsonPointer)",
                 "write(StringBuilder, List)", "isWritable(List)", "write(StringBuilder, String)",
                 "isWritable(CharSequence)").forEach(name -> entries.put(name, name));
+        entries.put("isWritable(CharSequence)", "isWritable(CharSequence)[String]");
         return Map.copyOf(entries);
     }
 
@@ -579,7 +607,7 @@ class HubVectorsTest {
         HubWrites.whose(whose);
         List<String> differences = new ArrayList<>();
         List<Read> reads = new ArrayList<>();
-        JsonPointerFormat telling = options(fragment, c).readRefusal(TELLING).build();
+        JsonPointerFormat telling = telling(options(fragment, c));
         if (c.input() != null) {
             text(c, fragment, format, telling, reads, differences);
             if (!lone(c.input())) {

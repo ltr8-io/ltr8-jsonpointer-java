@@ -19,14 +19,20 @@ import io.ltr8.jsonpointer.HubVectorsTest.Refused;
 import io.ltr8.jsonpointer.HubVectorsTest.Told;
 import io.ltr8.jsonpointer.HubWrites.Answer;
 import io.ltr8.jsonpointer.HubWrites.Answered;
-import io.ltr8.jsonpointer.HubWrites.Kind;
 import io.ltr8.jsonpointer.JsonPointerSyntaxException.Reason;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
-import java.util.function.Supplier;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * Every read, write and check of a {@link JsonPointerFormat}, one method for each, of the same parameters after the
@@ -61,8 +67,13 @@ final class Entries {
             "write(byte[], int, JsonPointer)",
             "isWritable(CharSequence)", "isWritable(JsonPointer)", "isWritable(List)");
 
-    /** Which entry point a test plants wrong, and whether its value or its refusal. */
-    record Plant(String name, boolean refusal) {
+    /** What a plant makes wrong: an entry point's value, its refusal, or the range it reads. */
+    enum Kind {
+        VALUE, REFUSAL, FROM_ZERO, TO_END
+    }
+
+    /** Which entry point a test plants wrong, and what of it. */
+    record Plant(String name, Kind kind) {
     }
 
     /** What a planted value adds: a token, a character or an octet. */
@@ -102,7 +113,7 @@ final class Entries {
     }
 
     private static synchronized void told(String name) {
-        if (!NAMES.contains(name)) {
+        if (!NAMES.contains(name.replaceFirst("\\[\\w+]$", ""))) {
             throw new IllegalStateException("fault of the reader: no entry point " + name);
         }
         COUNTED.merge(name, 1, Integer::sum);
@@ -113,17 +124,94 @@ final class Entries {
     }
 
     private static boolean planted(String name, boolean refusal) {
-        return plant != null && plant.name().equals(name) && plant.refusal() == refusal;
+        return plant != null && plant.name().equals(name) && plant.kind() == (refusal ? Kind.REFUSAL : Kind.VALUE);
     }
 
-    /** {@code call} under {@code name}, its refusal made wrong where that is planted. */
-    private static <T> T call(String name, Supplier<T> call) {
-        told(name);
+    /**
+     * The format's method of the signature {@code name}, called of {@code f} with {@code args} through its handle, so
+     * that a call cannot part from the name it counts; its range moved, or its refusal made wrong, where that is
+     * planted. The name counted holds the class of the text where the method takes a {@code CharSequence} first,
+     * since the reader asks such a form of several.
+     */
+    @SuppressWarnings("unchecked")
+    private static <T> T call(String name, JsonPointerFormat f, Object... args) {
+        MethodHandle handle = HANDLES.get(name);
+        if (handle == null) {
+            throw new IllegalStateException("fault of the reader: the format has no method " + name);
+        }
+        Object[] all = new Object[args.length + 1];
+        all[0] = f;
+        System.arraycopy(args, 0, all, 1, args.length);
+        if (RANGED.contains(name) && plant != null && plant.name().equals(name)) {
+            if (plant.kind() == Kind.FROM_ZERO) {
+                all[2] = 0;
+            } else if (plant.kind() == Kind.TO_END) {
+                all[3] = args[0] instanceof byte[] octets ? octets.length : ((CharSequence) args[0]).length();
+            }
+        }
+        told(TEXTS.contains(name) ? name + "[" + args[0].getClass().getSimpleName() + "]" : name);
         try {
-            return call.get();
+            return (T) handle.invokeWithArguments(all);
         } catch (RuntimeException e) {
             throw planted(name, true) ? wrong(e) : e;
+        } catch (Error e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IllegalStateException(e);
         }
+    }
+
+    /** The handle of each of the format's public methods that takes a text, a value or a sink, by its signature. */
+    private static final Map<String, MethodHandle> HANDLES = new TreeMap<>();
+
+    /** The signatures of the methods that take a {@code CharSequence} first, and of those that read a range. */
+    private static final Set<String> TEXTS = new TreeSet<>();
+    private static final Set<String> RANGED = new TreeSet<>();
+
+    static {
+        MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+        for (Method m : JsonPointerFormat.class.getMethods()) {
+            if (m.getDeclaringClass() != JsonPointerFormat.class || Modifier.isStatic(m.getModifiers())
+                    || m.getParameterCount() == 0) {
+                continue;
+            }
+            String signature = signature(m);
+            try {
+                HANDLES.put(signature, lookup.unreflect(m));
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+            Class<?>[] types = m.getParameterTypes();
+            if (types[0] == CharSequence.class) {
+                TEXTS.add(signature);
+            }
+            if (types.length >= 3 && types[1] == int.class && types[2] == int.class) {
+                RANGED.add(signature);
+            }
+        }
+    }
+
+    /** The signature of {@code m}: its name and the simple names of its parameters' types. */
+    static String signature(Method m) {
+        return m.getName() + Arrays.stream(m.getParameterTypes()).map(Class::getSimpleName)
+                .collect(Collectors.joining(", ", "(", ")"));
+    }
+
+    /** The signatures of the format's public methods found by reflection, which {@link #NAMES} must be. */
+    static Set<String> reflected() {
+        return Set.copyOf(HANDLES.keySet());
+    }
+
+    /** The signatures of {@code counted}, names counted with the class of their text. */
+    static Set<String> bases(Set<String> counted) {
+        Set<String> bases = new TreeSet<>();
+        counted.forEach(name -> bases.add(name.replaceFirst("\\[\\w+]$", "")));
+        return bases;
+    }
+
+    /** The entry points that read a range, which a plant may read from 0 or to the end of the text. */
+    static Set<String> ranged() {
+        return Set.copyOf(RANGED);
     }
 
     /** A refusal other than {@code e} in one part. */
@@ -144,9 +232,9 @@ final class Entries {
 
     private static Answer wrong(Answer was) {
         return switch (was.kind()) {
-            case CONSTRAINT -> Answer.refused(Kind.CONSTRAINT, was.name(), null, was.count() + 1, was.bound());
-            case UNWRITABLE -> Answer.refused(Kind.SYNTAX, "START", 0, null, null);
-            case SYNTAX -> Answer.refused(Kind.SYNTAX, was.name(), was.index() + 1, null, null);
+            case CONSTRAINT -> Answer.refused(HubWrites.Kind.CONSTRAINT, was.name(), null, was.count() + 1, was.bound());
+            case UNWRITABLE -> Answer.refused(HubWrites.Kind.SYNTAX, "START", 0, null, null);
+            case SYNTAX -> Answer.refused(HubWrites.Kind.SYNTAX, was.name(), was.index() + 1, null, null);
         };
     }
 
@@ -195,180 +283,171 @@ final class Entries {
 
     static JsonPointer readJsonPointer(JsonPointerFormat f, CharSequence text) {
         String n = "readJsonPointer(CharSequence)";
-        return pointer(n, call(n, () -> f.readJsonPointer(text)));
+        return pointer(n, call(n, f, text));
     }
 
     static JsonPointer readJsonPointer(JsonPointerFormat f, CharSequence text, int from, int to) {
         String n = "readJsonPointer(CharSequence, int, int)";
-        return pointer(n, call(n, () -> f.readJsonPointer(text, from, to)));
+        return pointer(n, call(n, f, text, from, to));
     }
 
     static JsonPointer readJsonPointer(JsonPointerFormat f, byte[] text, int from, int to) {
         String n = "readJsonPointer(byte[], int, int)";
-        return pointer(n, call(n, () -> f.readJsonPointer(text, from, to)));
+        return pointer(n, call(n, f, text, from, to));
     }
 
     static Optional<JsonPointer> tryReadJsonPointer(JsonPointerFormat f, CharSequence text) {
         String n = "tryReadJsonPointer(CharSequence)";
-        return quietPointer(n, call(n, () -> f.tryReadJsonPointer(text)));
+        return quietPointer(n, call(n, f, text));
     }
 
     static Optional<JsonPointer> tryReadJsonPointer(JsonPointerFormat f, CharSequence text, int from, int to) {
         String n = "tryReadJsonPointer(CharSequence, int, int)";
-        return quietPointer(n, call(n, () -> f.tryReadJsonPointer(text, from, to)));
+        return quietPointer(n, call(n, f, text, from, to));
     }
 
     static Optional<JsonPointer> tryReadJsonPointer(JsonPointerFormat f, byte[] text, int from, int to) {
         String n = "tryReadJsonPointer(byte[], int, int)";
-        return quietPointer(n, call(n, () -> f.tryReadJsonPointer(text, from, to)));
+        return quietPointer(n, call(n, f, text, from, to));
     }
 
     static List<String> readValue(JsonPointerFormat f, CharSequence text, JsonPointerValue<List<String>> value) {
         String n = "readValue(CharSequence, JsonPointerValue)";
-        return tokens(n, call(n, () -> f.readValue(text, value)));
+        return tokens(n, call(n, f, text, value));
     }
 
     static List<String> readValue(JsonPointerFormat f, CharSequence text, int from, int to,
                                   JsonPointerValue<List<String>> value) {
         String n = "readValue(CharSequence, int, int, JsonPointerValue)";
-        return tokens(n, call(n, () -> f.readValue(text, from, to, value)));
+        return tokens(n, call(n, f, text, from, to, value));
     }
 
     static List<String> readValue(JsonPointerFormat f, byte[] text, int from, int to,
                                   JsonPointerValue<List<String>> value) {
         String n = "readValue(byte[], int, int, JsonPointerValue)";
-        return tokens(n, call(n, () -> f.readValue(text, from, to, value)));
+        return tokens(n, call(n, f, text, from, to, value));
     }
 
     static List<String> readValue(JsonPointerFormat f, CharSequence text, List<String> start,
                                   JsonPointerValue<List<String>> value) {
         String n = "readValue(CharSequence, Object, JsonPointerValue)";
-        return tokens(n, call(n, () -> f.readValue(text, start, value)));
+        return tokens(n, call(n, f, text, start, value));
     }
 
     static List<String> readValue(JsonPointerFormat f, CharSequence text, int from, int to, List<String> start,
                                   JsonPointerValue<List<String>> value) {
         String n = "readValue(CharSequence, int, int, Object, JsonPointerValue)";
-        return tokens(n, call(n, () -> f.readValue(text, from, to, start, value)));
+        return tokens(n, call(n, f, text, from, to, start, value));
     }
 
     static List<String> readValue(JsonPointerFormat f, byte[] text, int from, int to, List<String> start,
                                   JsonPointerValue<List<String>> value) {
         String n = "readValue(byte[], int, int, Object, JsonPointerValue)";
-        return tokens(n, call(n, () -> f.readValue(text, from, to, start, value)));
+        return tokens(n, call(n, f, text, from, to, start, value));
     }
 
     static Optional<List<String>> tryReadValue(JsonPointerFormat f, CharSequence text,
                                                JsonPointerValue<List<String>> value) {
         String n = "tryReadValue(CharSequence, JsonPointerValue)";
-        return quietTokens(n, call(n, () -> f.tryReadValue(text, value)));
+        return quietTokens(n, call(n, f, text, value));
     }
 
     static Optional<List<String>> tryReadValue(JsonPointerFormat f, CharSequence text, int from, int to,
                                                JsonPointerValue<List<String>> value) {
         String n = "tryReadValue(CharSequence, int, int, JsonPointerValue)";
-        return quietTokens(n, call(n, () -> f.tryReadValue(text, from, to, value)));
+        return quietTokens(n, call(n, f, text, from, to, value));
     }
 
     static Optional<List<String>> tryReadValue(JsonPointerFormat f, byte[] text, int from, int to,
                                                JsonPointerValue<List<String>> value) {
         String n = "tryReadValue(byte[], int, int, JsonPointerValue)";
-        return quietTokens(n, call(n, () -> f.tryReadValue(text, from, to, value)));
+        return quietTokens(n, call(n, f, text, from, to, value));
     }
 
     static Optional<List<String>> tryReadValue(JsonPointerFormat f, CharSequence text, List<String> start,
                                                JsonPointerValue<List<String>> value) {
         String n = "tryReadValue(CharSequence, Object, JsonPointerValue)";
-        return quietTokens(n, call(n, () -> f.tryReadValue(text, start, value)));
+        return quietTokens(n, call(n, f, text, start, value));
     }
 
     static Optional<List<String>> tryReadValue(JsonPointerFormat f, CharSequence text, int from, int to,
                                                List<String> start, JsonPointerValue<List<String>> value) {
         String n = "tryReadValue(CharSequence, int, int, Object, JsonPointerValue)";
-        return quietTokens(n, call(n, () -> f.tryReadValue(text, from, to, start, value)));
+        return quietTokens(n, call(n, f, text, from, to, start, value));
     }
 
     static Optional<List<String>> tryReadValue(JsonPointerFormat f, byte[] text, int from, int to,
                                                List<String> start, JsonPointerValue<List<String>> value) {
         String n = "tryReadValue(byte[], int, int, Object, JsonPointerValue)";
-        return quietTokens(n, call(n, () -> f.tryReadValue(text, from, to, start, value)));
+        return quietTokens(n, call(n, f, text, from, to, start, value));
     }
 
     static String readString(JsonPointerFormat f, CharSequence text) {
         String n = "readString(CharSequence)";
-        return text(n, call(n, () -> f.readString(text)));
+        return text(n, call(n, f, text));
     }
 
     static String readString(JsonPointerFormat f, CharSequence text, int from, int to) {
         String n = "readString(CharSequence, int, int)";
-        return text(n, call(n, () -> f.readString(text, from, to)));
+        return text(n, call(n, f, text, from, to));
     }
 
     static String readString(JsonPointerFormat f, byte[] text, int from, int to) {
         String n = "readString(byte[], int, int)";
-        return text(n, call(n, () -> f.readString(text, from, to)));
+        return text(n, call(n, f, text, from, to));
     }
 
     static Optional<String> tryReadString(JsonPointerFormat f, CharSequence text) {
         String n = "tryReadString(CharSequence)";
-        return quietText(n, call(n, () -> f.tryReadString(text)));
+        return quietText(n, call(n, f, text));
     }
 
     static Optional<String> tryReadString(JsonPointerFormat f, CharSequence text, int from, int to) {
         String n = "tryReadString(CharSequence, int, int)";
-        return quietText(n, call(n, () -> f.tryReadString(text, from, to)));
+        return quietText(n, call(n, f, text, from, to));
     }
 
     static Optional<String> tryReadString(JsonPointerFormat f, byte[] text, int from, int to) {
         String n = "tryReadString(byte[], int, int)";
-        return quietText(n, call(n, () -> f.tryReadString(text, from, to)));
+        return quietText(n, call(n, f, text, from, to));
     }
 
     static boolean isValid(JsonPointerFormat f, CharSequence text) {
         String n = "isValid(CharSequence)";
-        return check(n, call(n, () -> f.isValid(text)));
+        return check(n, call(n, f, text));
     }
 
     static boolean isValid(JsonPointerFormat f, CharSequence text, int from, int to) {
         String n = "isValid(CharSequence, int, int)";
-        return check(n, call(n, () -> f.isValid(text, from, to)));
+        return check(n, call(n, f, text, from, to));
     }
 
     static boolean isValid(JsonPointerFormat f, byte[] text, int from, int to) {
         String n = "isValid(byte[], int, int)";
-        return check(n, call(n, () -> f.isValid(text, from, to)));
+        return check(n, call(n, f, text, from, to));
     }
 
     static void write(JsonPointerFormat f, StringBuilder sink, JsonPointer pointer) {
         String n = "write(StringBuilder, JsonPointer)";
-        call(n, () -> {
-            f.write(sink, pointer);
-            return null;
-        });
+        call(n, f, sink, pointer);
         written(n, sink);
     }
 
     static void write(JsonPointerFormat f, StringBuilder sink, List<? extends CharSequence> tokens) {
         String n = "write(StringBuilder, List)";
-        call(n, () -> {
-            f.write(sink, tokens);
-            return null;
-        });
+        call(n, f, sink, tokens);
         written(n, sink);
     }
 
     static void write(JsonPointerFormat f, StringBuilder sink, String text) {
         String n = "write(StringBuilder, String)";
-        call(n, () -> {
-            f.write(sink, text);
-            return null;
-        });
+        call(n, f, sink, text);
         written(n, sink);
     }
 
     static int write(JsonPointerFormat f, byte[] destination, int offset, JsonPointer pointer) {
         String n = "write(byte[], int, JsonPointer)";
-        int end = call(n, () -> f.write(destination, offset, pointer));
+        int end = Entries.<Integer>call(n, f, destination, offset, pointer);
         if (planted(n, false)) {
             destination[end] = (byte) WRONG.charAt(0);
             return end + 1;
@@ -378,16 +457,16 @@ final class Entries {
 
     static boolean isWritable(JsonPointerFormat f, CharSequence text) {
         String n = "isWritable(CharSequence)";
-        return check(n, call(n, () -> f.isWritable(text)));
+        return check(n, call(n, f, text));
     }
 
     static boolean isWritable(JsonPointerFormat f, JsonPointer pointer) {
         String n = "isWritable(JsonPointer)";
-        return check(n, call(n, () -> f.isWritable(pointer)));
+        return check(n, call(n, f, pointer));
     }
 
     static boolean isWritable(JsonPointerFormat f, List<? extends CharSequence> tokens) {
         String n = "isWritable(List)";
-        return check(n, call(n, () -> f.isWritable(tokens)));
+        return check(n, call(n, f, tokens));
     }
 }

@@ -18,6 +18,7 @@ package io.ltr8.jsonpointer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.jsonpointer.HubVectorsTest.Read;
@@ -46,6 +47,7 @@ import java.util.function.Consumer;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -323,7 +325,7 @@ class HubRunnerTest {
             Entries.isValid(JsonPointerFormat.STANDARD, "/a");
             return differences;
         });
-        assertTrue(twice.stream().anyMatch(f -> f.contains("isValid(CharSequence) ")), twice::toString);
+        assertTrue(twice.stream().anyMatch(f -> f.contains("isValid(CharSequence)[String] ")), twice::toString);
     }
 
     /**
@@ -358,10 +360,9 @@ class HubRunnerTest {
         assertEquals(List.of(), judgedShapes());
         try {
             for (String name : Entries.NAMES) {
-                for (boolean refusal : new boolean[] {false, true}) {
-                    Entries.plant(new Entries.Plant(name, refusal));
-                    assertFalse(judgedShapes().isEmpty(), () -> name + " answering a wrong "
-                            + (refusal ? "refusal" : "value"));
+                for (Entries.Kind kind : List.of(Entries.Kind.VALUE, Entries.Kind.REFUSAL)) {
+                    Entries.plant(new Entries.Plant(name, kind));
+                    assertFalse(judgedShapes().isEmpty(), () -> name + " answering a wrong " + kind);
                 }
             }
         } finally {
@@ -407,12 +408,63 @@ class HubRunnerTest {
         assertEquals(format, new TreeSet<>(entries));
         assertEquals(entries.size(), format.size(), "an entry point twice");
         assertEquals(format, new TreeSet<>(Entries.NAMES));
+        assertEquals(format, Entries.reflected());
         assertEquals(Entries.NAMES.size(), format.size());
     }
 
     private static String signature(Method m) {
         return m.getName() + Arrays.stream(m.getParameterTypes()).map(Class::getSimpleName)
                 .collect(Collectors.joining(", ", "(", ")"));
+    }
+
+    /**
+     * Each ranged entry point read from 0, or to the end of the text it is given, alone, fails a case of some shape:
+     * the text before and after each range is not empty, and every ranged answer is compared.
+     */
+    @Test
+    void everyRangedEntryPointReadingOutsideItsRangeAloneFails() {
+        assertEquals(List.of(), judgedShapes());
+        assertEquals(18, Entries.ranged().size(), Entries.ranged()::toString);
+        assertTrue(Set.copyOf(Entries.NAMES).containsAll(Entries.ranged()));
+        try {
+            for (String name : Entries.ranged()) {
+                for (Entries.Kind kind : List.of(Entries.Kind.FROM_ZERO, Entries.Kind.TO_END)) {
+                    Entries.plant(new Entries.Plant(name, kind));
+                    assertFalse(judgedShapes().isEmpty(), () -> name + " read " + kind);
+                }
+            }
+        } finally {
+            Entries.plant(null);
+        }
+        for (String around : HubVectorsTest.AROUND) {
+            assertFalse(around.isEmpty(), "the text around a range is empty");
+        }
+        assertEquals(6, HubVectorsTest.AROUND.size());
+    }
+
+    /**
+     * The reads through a caller's refusal and the caller's pass of the writes are refused by the caller's own
+     * functions: dropping the refusal from either format's builder fails here.
+     */
+    @Test
+    void theCallersRefusalIsTheOneThatRefuses() {
+        assertThrows(Told.class, () -> HubVectorsTest.telling(JsonPointerFormat.builder()).readJsonPointer("a"));
+        assertThrows(Told.class,
+                () -> HubVectorsTest.telling(JsonPointerFormat.builder().maxLength(1)).readJsonPointer("/ab"));
+        Answering answering = Answering.of(JsonPointerFormat.builder().maxLength(1));
+        assertThrows(Answered.class, () -> answering.format.write(new StringBuilder(), "/ab"));
+        assertThrows(Answered.class, () -> answering.format.write(new StringBuilder(), List.of("ab")));
+        assertThrows(Answered.class, () -> Answering.of(JsonPointerFormat.builder()).format
+                .write(new StringBuilder(), List.of("\uD800")));
+    }
+
+    /** The suite's own entry point holds every entry point's count over the suite to its figure at the pin. */
+    @Test
+    void theSuitesEntryPointHoldsTheEntryPointsAsked() {
+        List<String> names = new HubVectorsTest().everyCaseOfTheHubsSuiteHolds().stream()
+                .map(DynamicTest::getDisplayName).toList();
+        assertTrue(names.contains("the entry points asked"), names::toString);
+        assertEquals(34, Entries.bases(HubVectorsTest.ASKED.keySet()).size());
     }
 
     /** The entry points each shape asks, under each pass it is asked in, each as often as the shape asks it. */
