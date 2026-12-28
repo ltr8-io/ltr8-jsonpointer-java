@@ -104,8 +104,8 @@ Every read holds its text to a maximum length, and so does every write:
 
 | What is read | Default `maxLength` | At most | What is counted |
 |---|---|---|---|
-| a pointer's text, by `JsonPointerFormat.STANDARD` and a format of `Form.TEXT` | 1,024 | 8,192 | code points of the text |
-| a fragment, by `JsonPointerFormat.FRAGMENT` and a format of `Form.FRAGMENT` | 8,192 | 65,536 | code points of the text |
+| a pointer's text, by `JsonPointerFormat.STANDARD` and a format of `Form.TEXT` | 1,024 | 8,192 | code points of the text, a refusal's `count()` |
+| a fragment, by `JsonPointerFormat.FRAGMENT` and a format of `Form.FRAGMENT` | 8,192 | 65,536 | code points of the text, a refusal's `count()` |
 
 The bounds are this library's: RFC 6901 bounds no pointer, and RFC 3986 no fragment. The length is of the text as it is
 written, or of the range where one is read: `~0` is two code points, and in a fragment `%C3%A9` is six. A character
@@ -122,8 +122,12 @@ length does the same over the text it would write. A write of a caller's tokens 
 bound, since a lone surrogate is looked for in each before the length, and that pass counts as it looks. The
 refusal is a `JsonPointerConstraintException` and no `JsonPointerSyntaxException`; both are a
 `JsonPointerParserException`, an `IllegalArgumentException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or
-`MIN_LENGTH` where a caller has set a `minLength`, its `bound()` is that option's figure, in code points, and its
-message states the bound, as `the text is longer than maxLength, 1024 code points`.
+`MIN_LENGTH` where a caller has set a `minLength`, its `bound()` is that option's figure, in code points, its
+`count()` is the text's length in code points, of the text read or of the text a write would have written in the
+format's form, and its message states the bound, as `the text is longer than maxLength, 1024 code points`. Every
+constraint is a length, so every such refusal has its count: `/😀😀😀` under a `maxLength` of 3 is refused with
+`bound()` 3 and `count()` 4, and a token of one `😀` written as a fragment, `/%F0%9F%98%80`, under a `maxLength` of
+12 with `bound()` 12 and `count()` 13.
 A minor version may add a constraint; a caller that matches every constraint keeps a default arm, and a new kind of
 refusal breaks a switch over the kinds with no `default`.
 
@@ -138,7 +142,8 @@ try {
 } catch (JsonPointerParserException e) {
     switch (e) {
         case JsonPointerSyntaxException syntax -> System.err.println(syntax.reason() + " at " + syntax.index());
-        case JsonPointerConstraintException length -> System.err.println(length.constraint() + " " + length.bound());
+        case JsonPointerConstraintException length ->
+                System.err.println(length.constraint() + " " + length.bound() + ", the text of " + length.count());
     }
 }
 ```
@@ -291,8 +296,9 @@ code points, so a `maxLength` never parts them, and the text form has one text o
 The format's own `violation(pointer)` and `violation(tokens)`, which this experiment added and no release held, are
 `isWritable(pointer)` and `isWritable(tokens)`.
 
-A write of a pointer longer than a format takes needs a format of a larger `maxLength`, up to the greatest; past it,
-`text()` and `fragment()` make either form of any length.
+A write of a pointer longer than a format takes needs a format of a larger `maxLength`, up to the greatest. Past it no
+format writes it; `text()` and `fragment()` give the pointer's own text in either form, of any length, which is no
+format's write and is held to no bound.
 
 ## The caller's functions
 
@@ -385,7 +391,8 @@ For a form that returns a `boolean`, the figure is everything it allocates. A th
 message and its stack trace, most of it the stack trace, which grows with the caller's stack: these were measured
 with the read called from a frame 103 deep.
 
-A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 2,896.
+A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 2,904: its
+exception holds the bound and the count, each a `long`.
 
 The text is read by index and never copied short of a token or a refusal, so a whole text, a range `[from, to)`, a
 `CharSequence` that is not a `String` and a range of octets cost the same on success; each is measured.
@@ -491,7 +498,9 @@ another, run the build with `JAVA_HOME` set to it.
 
 The tests include the project's conformance suite, which `scripts/fetch-suite.sh` copies into `.suite/` at the hub
 commit the file `SUITE_PIN` names: from a clone of the hub beside this repository, `../ltr8-jsonpointer`, when it holds
-that commit, and otherwise from GitHub. Without it the tests fail, saying to run the script.
+that commit, and otherwise from GitHub. Without it the tests fail, saying to run the script. The suite is at version 3
+of the ltr8 case format: every case is run and none skipped, each read and each write of a format, under the case's
+options, judged with its reason and index or its constraint, count and bound.
 
 ## Issues and contributions
 

@@ -53,6 +53,26 @@ class ValueTest {
         assertNotEquals(TEXT_READ.readJsonPointer("/a/b"), TEXT_READ.readJsonPointer("/a~1b"));
     }
 
+    /**
+     * The pointer of no tokens is one value however it was made: read whole, read from a range or from octets, in
+     * either form, it equals {@link JsonPointer#EMPTY} both ways and hashes as it does.
+     */
+    @Test
+    void anEmptyPointerReadAnyWayIsTheEmptyPointer() {
+        List<JsonPointer> empty = List.of(TEXT_READ.readJsonPointer(""), TEXT_READ.readJsonPointer("x", 1, 1),
+                TEXT_READ.readJsonPointer(new StringBuilder("ab"), 1, 1), TEXT_READ.readJsonPointer(new byte[] {'x'}, 1, 1),
+                TEXT_READ.readJsonPointer(new byte[0], 0, 0), FRAGMENT_READ.readJsonPointer(""),
+                FRAGMENT_READ.readJsonPointer("#", 1, 1), FRAGMENT_READ.readJsonPointer(new byte[] {'#'}, 1, 1),
+                JsonPointer.of(), JsonPointer.of(List.of()), JsonPointer.of("a").parent(),
+                TEXT_READ.tryReadJsonPointer("x", 1, 1).orElseThrow());
+        for (JsonPointer pointer : empty) {
+            assertEquals(JsonPointer.EMPTY, pointer);
+            assertEquals(pointer, JsonPointer.EMPTY);
+            assertEquals(JsonPointer.EMPTY.hashCode(), pointer.hashCode());
+            assertEquals(0, pointer.size());
+        }
+    }
+
     @Test
     void theTokensAreHeldNotShared() {
         String[] tokens = {"a", "b"};

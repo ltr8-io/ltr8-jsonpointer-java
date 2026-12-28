@@ -344,4 +344,117 @@ class LengthBoundTest {
         assertTrue(readme.contains("JsonPointerFormat.builder().form(Form.FRAGMENT).maxLength(20_000).build()"));
         assertTrue(options(true).maxLength(20_000).build().isValid("/".repeat(20_000)));
     }
+
+    /** What a caller's refusal is handed of a length: the constraint, the count and the bound. */
+    private record Handed(Constraint constraint, long count, long bound) {
+    }
+
+    /** What a caller's refusal throws, holding what it was handed. */
+    private static final class Held extends RuntimeException {
+        final Handed handed;
+
+        Held(Handed handed) {
+            super(null, null, false, false);
+            this.handed = handed;
+        }
+    }
+
+    private static final ReadRefusal HELD_READ = new ReadRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, JsonPointerFormat format, Reason reason,
+                int index) {
+            return new IllegalStateException("a text refused for its length was refused for its syntax");
+        }
+
+        @Override
+        public RuntimeException length(CharSequence text, int from, int to, JsonPointerFormat format,
+                Constraint constraint, long count, long bound) {
+            return new Held(new Handed(constraint, count, bound));
+        }
+    };
+
+    private static final JsonPointerFormat.WriteRefusal HELD_WRITE = new JsonPointerFormat.WriteRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, JsonPointerFormat format, Reason reason, int index) {
+            return new IllegalStateException("a text refused for its length was refused for its syntax");
+        }
+
+        @Override
+        public RuntimeException length(JsonPointerFormat format, Constraint constraint, long count, long bound) {
+            return new Held(new Handed(constraint, count, bound));
+        }
+
+        @Override
+        public RuntimeException unwritable(JsonPointerFormat format, JsonPointerTextException.Reason reason) {
+            return new IllegalStateException("a text refused for its length was refused as unwritable");
+        }
+    };
+
+    /**
+     * The one refusal of {@code call}, of a format of {@code builder}'s options, by the library's exception and by a
+     * caller's refusals, each held to the constraint, the count and the bound.
+     */
+    private static void refusedWith(String what, JsonPointerFormat.Builder builder,
+            java.util.function.Consumer<JsonPointerFormat> call, Constraint constraint, long count, long bound) {
+        JsonPointerFormat thrown = builder.build();
+        JsonPointerConstraintException e = assertThrows(JsonPointerConstraintException.class, () -> call.accept(thrown),
+                what);
+        assertEquals(new Handed(constraint, count, bound), new Handed(e.constraint(), e.count(), e.bound()), what);
+        JsonPointerFormat caller = builder.readRefusal(HELD_READ).writeRefusal(HELD_WRITE).build();
+        Held held = assertThrows(Held.class, () -> call.accept(caller), what + ", by a caller's refusal");
+        assertEquals(new Handed(e.constraint(), e.count(), e.bound()), held.handed, what + ", by a caller's refusal");
+    }
+
+    /**
+     * A refusal for a length carries the code points of its text as its count: of the text read, whole, of a range and
+     * of octets, a lone surrogate and each maximal subpart of an ill-formed sequence one; and of the text a write of a
+     * pointer, of tokens or of a text would have written, in its form. The library's exception and a caller's refusal
+     * are handed the same count and bound.
+     */
+    @Test
+    void aLengthRefusalCarriesTheCountOfItsText() {
+        String wide = "/" + PAIR + PAIR + PAIR;
+        String buffer = "x" + wide + "y";
+        Supplier<JsonPointerFormat.Builder> three = () -> JsonPointerFormat.builder().maxLength(3);
+        refusedWith("a read", three.get(), f -> f.readJsonPointer(wide), Constraint.MAX_LENGTH, 4, 3);
+        refusedWith("a ranged read", three.get(), f -> f.readJsonPointer(buffer, 1, 1 + wide.length()),
+                Constraint.MAX_LENGTH, 4, 3);
+        byte[] octets = ("x" + wide).getBytes(StandardCharsets.UTF_8);
+        refusedWith("an octets read", three.get(), f -> f.readJsonPointer(octets, 1, octets.length),
+                Constraint.MAX_LENGTH, 4, 3);
+        refusedWith("a read of a lone surrogate", three.get(), f -> f.readJsonPointer("/a\uD800b"),
+                Constraint.MAX_LENGTH, 4, 3);
+        byte[] cut = {'/', (byte) 0xE2, (byte) 0x82, 'a'};
+        refusedWith("an octets read of a sequence cut short", JsonPointerFormat.builder().maxLength(2),
+                f -> f.readJsonPointer(cut, 0, cut.length), Constraint.MAX_LENGTH, 3, 2);
+        refusedWith("a read under a minLength", JsonPointerFormat.builder().minLength(10),
+                f -> f.readValue("/" + PAIR, JsonPointerValue.pointer()), Constraint.MIN_LENGTH, 2, 10);
+        refusedWith("a read of a fragment", JsonPointerFormat.builder().form(Form.FRAGMENT).maxLength(12),
+                f -> f.readJsonPointer("/%F0%9F%98%80"), Constraint.MAX_LENGTH, 13, 12);
+        JsonPointer pointer = JsonPointer.of(PAIR + PAIR + PAIR);
+        refusedWith("a write of a pointer", three.get(), f -> f.write(new StringBuilder(), pointer),
+                Constraint.MAX_LENGTH, 4, 3);
+        refusedWith("a write of a pointer into octets", three.get(), f -> f.write(new byte[64], 0, pointer),
+                Constraint.MAX_LENGTH, 4, 3);
+        refusedWith("a write of tokens", three.get(), f -> f.write(new StringBuilder(), pointer.tokens()),
+                Constraint.MAX_LENGTH, 4, 3);
+        refusedWith("a write of a text", three.get(), f -> f.write(new StringBuilder(), wide), Constraint.MAX_LENGTH,
+                4, 3);
+        Supplier<JsonPointerFormat.Builder> fragment = () -> JsonPointerFormat.builder().form(Form.FRAGMENT)
+                .maxLength(12);
+        JsonPointer one = JsonPointer.of(PAIR);
+        refusedWith("a write of a fragment", fragment.get(), f -> f.write(new StringBuilder(), one),
+                Constraint.MAX_LENGTH, 13, 12);
+        refusedWith("a write of a fragment into octets", fragment.get(), f -> f.write(new byte[64], 0, one),
+                Constraint.MAX_LENGTH, 13, 12);
+        refusedWith("a write of a fragment's tokens", fragment.get(), f -> f.write(new StringBuilder(), one.tokens()),
+                Constraint.MAX_LENGTH, 13, 12);
+        refusedWith("a write of a fragment's text", fragment.get(), f -> f.write(new StringBuilder(), "/%F0%9F%98%80"),
+                Constraint.MAX_LENGTH, 13, 12);
+        refusedWith("a write of a fragment under a minLength", JsonPointerFormat.builder().form(Form.FRAGMENT)
+                .minLength(14), f -> f.write(new StringBuilder(), one), Constraint.MIN_LENGTH, 13, 14);
+        refusedWith("a write of a pointer read from a fragment, as a pointer", JsonPointerFormat.builder()
+                .minLength(3), f -> f.write(new StringBuilder(), FRAGMENT.readJsonPointer("/%F0%9F%98%80")),
+                Constraint.MIN_LENGTH, 2, 3);
+    }
 }

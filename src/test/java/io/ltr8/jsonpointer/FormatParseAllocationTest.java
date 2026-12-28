@@ -175,7 +175,7 @@ class FormatParseAllocationTest {
         ledger.none("isValid refused", () -> sink = TEXT_FORMAT.isValid(REFUSED));
         ledger.none("the empty pointer", () -> sink = TEXT_FORMAT.readJsonPointer(""));
         ledger.throwsAtMost("readJsonPointer refused for its length", JsonPointerConstraintException.class,
-                () -> sink = TEXT_FORMAT.readJsonPointer(LONG), 2896);
+                () -> sink = TEXT_FORMAT.readJsonPointer(LONG), 2904);
         ledger.none("isValid refused for its length", () -> sink = TEXT_FORMAT.isValid(LONG));
         ledger.none("tryReadJsonPointer refused for its length",
                 () -> sink = TEXT_FORMAT.tryReadJsonPointer(LONG_BUILDER));

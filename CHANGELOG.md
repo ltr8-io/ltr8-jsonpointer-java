@@ -38,6 +38,15 @@ What it gains:
 - `JsonPointerTextException`, an `IllegalArgumentException` and no `JsonPointerParserException`, with a `reason()` of
   its own enum, `JsonPointerTextException.Reason`, whose one member is `LONE_SURROGATE`: what a write of a caller's
   tokens throws by default where a token holds a surrogate that is not half of a pair, which no form spells.
+- `JsonPointerConstraintException.count()`, a `long`: the code points of the text its `MIN_LENGTH` or `MAX_LENGTH`
+  was held to, of the text read, or of the text a write would have written in the format's form. Every constraint is
+  a length, so every refusal has one. It is the `count` a read's and a write's `length` refusal are handed, and the
+  hub's suite at version 3 states it beside each refusal for a length. The exception allocates 8 bytes more for it: a
+  read refused for its length allocates 2,904 bytes where it throws, in the interpreter.
+- The conformance suite is at version 3 of the case format. The tests read the hub at
+  `bdb5b8ffa3afc7536936134281d640412bf3588f`, 4,031 cases in 19 files, and pass every one, skipping none: a value is
+  written under the options the case sets, through every write and check of the format, and a refusal's reason or
+  constraint and the count and the bound of a length are compared, of a read and of a write.
 
 What it must change:
 
