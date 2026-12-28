@@ -15,6 +15,8 @@
  */
 package io.ltr8.jsonpointer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -27,6 +29,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -91,8 +95,13 @@ class HubVectorsEntryTest {
 
     /** Runs every test the entry point makes, in order, and answers the first failure, or null. */
     private static Throwable run(Path cases, int counted, int outOfBounds, Judge judge) throws Throwable {
+        return run(cases, counted, outOfBounds, null, judge);
+    }
+
+    private static Throwable run(Path cases, int counted, int outOfBounds, Map<String, Integer> asked, Judge judge)
+            throws Throwable {
         List<DynamicTest> tests = new ArrayList<>(HubVectorsTest.tests(cases, new Counts(3, Map.of()), counted,
-                outOfBounds, judge));
+                outOfBounds, asked, judge));
         for (DynamicTest test : tests) {
             try {
                 test.getExecutable().execute();
@@ -125,6 +134,31 @@ class HubVectorsEntryTest {
         Throwable bypassed = run(suite(dir, "/a"), 0, 0, c -> List.of());
         assertTrue(bypassed != null && bypassed.getMessage().contains("the cases judged with the reader's own faults"),
                 String.valueOf(bypassed));
+    }
+
+    /**
+     * The entry point holds the count of each entry point asked over the suite to the figure it is given: one more
+     * of any, or one less, fails it, and so does a figure of its own where an entry point was never asked.
+     */
+    @Test
+    void theEntryPointHoldsTheEntryPointsAskedToTheirFigures(@TempDir Path dir) throws Throwable {
+        Path cases = suite(dir, "/a");
+        assertNull(run(cases, 1, 1, HubVectorsTest::judge));
+        Map<String, Integer> asked = Entries.counted();
+        assertEquals(Set.copyOf(Entries.NAMES), asked.keySet(), "the planted suite asks every entry point");
+        assertNull(run(cases, 1, 1, asked, HubVectorsTest::judge));
+        for (String name : List.of("readJsonPointer(CharSequence, int, int)", "write(StringBuilder, List)")) {
+            for (int by : new int[] {1, -1}) {
+                Map<String, Integer> wrong = new TreeMap<>(asked);
+                wrong.merge(name, by, Integer::sum);
+                Throwable failed = run(cases, 1, 1, wrong, HubVectorsTest::judge);
+                assertTrue(failed != null && failed.getMessage().contains("the count of each entry point"),
+                        String.valueOf(failed));
+            }
+        }
+        Map<String, Integer> fewer = new TreeMap<>(asked);
+        fewer.remove("isValid(byte[], int, int)");
+        assertNotNull(run(cases, 1, 1, fewer, HubVectorsTest::judge));
     }
 
     /** The entry point holds the counts compared and the spellings out of bounds to the figures it is given. */
