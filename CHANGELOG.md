@@ -47,10 +47,6 @@ What it gains:
   a length, so every refusal has one. It is the `count` a read's and a write's `length` refusal are handed, and the
   hub's suite at version 3 states it beside each refusal for a length. The exception allocates 8 bytes more for it: a
   read refused for its length allocates 2,904 bytes where it throws, in the interpreter.
-- The conformance suite is at version 3 of the case format. The tests read the hub at
-  `2c12baeca144dd31e583e82f239435b4dcd0ef36`, 4,031 cases in 19 files, and pass every one, skipping none: a value is
-  written under the options the case sets, through every write and check of the format, and a refusal's reason or
-  constraint and the count and the bound of a length are compared, of a read and of a write.
 
 What it must change:
 
