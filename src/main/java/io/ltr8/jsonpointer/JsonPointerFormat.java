@@ -245,7 +245,7 @@ public final class JsonPointerFormat {
      * judged before either function is first called, so a refused text calls neither; what either throws is the
      * read's. A value function may not answer null: every read through it, {@code readValue} and
      * {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is {@code the value function
-     * answered null}, so an empty {@code tryReadValue} always means a refusal. What a fold answers is its last value;
+     * answered null}. What a fold answers is its last value;
      * a null between tokens is passed on.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
@@ -326,7 +326,7 @@ public final class JsonPointerFormat {
      * What {@link #readValue(CharSequence, int, int, JsonPointerValue)} would answer, or empty where it would refuse
      * the text. The refusal is not called. A value function may not answer null: every read through it,
      * {@code readValue} and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
-     * {@code the value function answered null}, so an empty {@code tryReadValue} always means a refusal.
+     * {@code the value function answered null}.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null, or the value function's last value is null,
@@ -358,7 +358,7 @@ public final class JsonPointerFormat {
      * What {@link #readValue(CharSequence, int, int, Object, JsonPointerValue)} would answer, or empty where it would
      * refuse the text. The refusal is not called. A value function may not answer null: every read through it,
      * {@code readValue} and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
-     * {@code the value function answered null}, so an empty {@code tryReadValue} always means a refusal.
+     * {@code the value function answered null}.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null, or the fold's last value is null, with the
@@ -695,10 +695,7 @@ public final class JsonPointerFormat {
      * {@code tryRead}, and is none.
      */
     private static <T> T answered(T value) {
-        if (value == null) {
-            throw new NullPointerException("the value function answered null");
-        }
-        return value;
+        return Objects.requireNonNull(value, "the value function answered null");
     }
 
     @SuppressWarnings("unchecked")

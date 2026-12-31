@@ -323,10 +323,10 @@ the constraint and its bound. `tryReadValue` answers a refusal empty itself, nev
 `isValid` calls neither function.
 
 A value function may not answer null: every read through it, `readValue` and `tryReadValue` alike, throws a
-`NullPointerException` whose message is `the value function answered null`, so an empty `tryReadValue` always means a
-refusal. What a fold answers is its last value. A null between tokens is passed on to the next, and the value function
-may step from it; a null start is the caller's to give, and a read of the empty text from it throws. A node that is not there
-is a value of the caller's own, as the example's `missing` is.
+`NullPointerException` whose message is `the value function answered null`. What a fold answers is its last value. A
+null between tokens is passed on to the next, and the value function may step from it; a null start is the caller's to
+give, and a read of the empty text from it throws. A node that is not there is a value of the caller's own, as the
+example's `missing` is.
 
 A token is handed decoded. Where it is written as it reads, with no escape and in the fragment no percent-encoding,
 it is handed in place: the caller's own sequence, and the range where the token is in it, so nothing is copied. Any

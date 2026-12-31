@@ -191,9 +191,8 @@ Each is easy to break silently; the test that holds it is named.
 - **A `tryRead` and `isValid` never call the refusal, nor make an exception**, and `isValid` calls no value function
   (`FormatTest.neitherATryReadNorTheCheckCallsTheRefusal`).
 - **No read answers null.** A value function may not answer null: every read through it, `readValue` and
-  `tryReadValue` alike, throws a `NullPointerException` whose message is `the value function answered null`, so an
-  empty `tryReadValue` always means a refusal. What a fold answers is its last value
-  (`FormatTest.theValueFunctionIsGivenAtTheReadAndCalledOnlyForATextAdmitted`,
+  `tryReadValue` alike, throws a `NullPointerException` whose message is `the value function answered null`. What a
+  fold answers is its last value (`FormatTest.theValueFunctionIsGivenAtTheReadAndCalledOnlyForATextAdmitted`,
   `CallerFunctionsTest.aFoldWhoseLastValueIsNullThrowsFromAReadAndATryRead`).
 - **Every refusal method is handed the format that refused**, after what was read or written and before why, and
   every figure is a `long`; an accessor of an option answers what holds in the format, the default included, and a

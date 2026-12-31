@@ -44,7 +44,7 @@ public interface JsonPointerValue<T> {
      * for each such read, so that it may return a new value each time. What it returns is the value the first token
      * is given, and the read's result where there is none. A value function may not answer null: every read through
      * it, {@code readValue} and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
-     * {@code the value function answered null}, so an empty {@code tryReadValue} always means a refusal.
+     * {@code the value function answered null}.
      */
     T start();
 
@@ -57,8 +57,7 @@ public interface JsonPointerValue<T> {
      * array, each character the octet of its value. {@code token} must not be retained past the call. What it
      * returns is the value the next token is given, and a null is passed on. What a fold answers is its last value,
      * and a value function may not answer null: every read through it, {@code readValue} and {@code tryReadValue}
-     * alike, throws a {@link NullPointerException} whose message is {@code the value function answered null}, so an
-     * empty {@code tryReadValue} always means a refusal.
+     * alike, throws a {@link NullPointerException} whose message is {@code the value function answered null}.
      */
     T token(T value, CharSequence token, int from, int to);
 
