@@ -74,7 +74,10 @@ import java.util.OptionalLong;
  */
 public final class JsonPointerFormat {
 
-    /** The format of the text form and no option set: RFC 6901's reading, and the library's refusals. */
+    /**
+     * The format of the text form and no option set: RFC 6901's reading under the library's default bounds, and the
+     * library's refusals.
+     */
     public static final JsonPointerFormat STANDARD = builder().build();
 
     /** The format of the fragment form and no other option set. */

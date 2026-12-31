@@ -18,8 +18,9 @@ package io.ltr8.jsonpointer;
 /**
  * A refusal of a text by a read or a write, of one of two kinds: a {@link JsonPointerSyntaxException}, where the text
  * is no JSON Pointer in the form read, or a {@link JsonPointerConstraintException}, where its length is not one the
- * format takes. The name is the released one, though a format both reads and writes.
- * A caller may catch this and switch over the kind, with no {@code default}, or catch {@code IllegalArgumentException}:
+ * format takes. A read of a format refuses with one of them by default, and so does a write: a write of a pointer or
+ * of tokens for its length alone, and a write of a {@code String} for either. A caller may catch this and switch over
+ * the kind, with no {@code default}, or catch {@code IllegalArgumentException}:
  *
  * <pre>{@code
  * try {

@@ -49,8 +49,7 @@ holds §4's functions over a token as its static members. `JsonPointerFormat` re
 the fragment form, a named option, and is made by `JsonPointerFormat.builder()`: `STANDARD` and `FRAGMENT` are the two
 of no other option. Its builder takes a `JsonPointerFormat.ReadRefusal` and a `JsonPointerFormat.WriteRefusal`, nested
 in the format, which answer the exception a refusal throws and never a value; a read takes the caller's
-`JsonPointerValue`, which folds the tokens, at the read itself. This shape is an experiment
-(ltr8-io/ltr8-io-standards#99), on the branch `experiment/format`, and not settled at the hub.
+`JsonPointerValue`, which folds the tokens, at the read itself (ltr8-io/ltr8-io-standards#99).
 
 ## Build
 
@@ -284,8 +283,8 @@ Each is easy to break silently; the test that holds it is named.
   `CallerFunctionsTest.aHeldRefusalAnswersALongTextAndNothingIsFolded`). Nor has `JsonPointerValue`: a `start()` that
   answered null by default would compile a fold as a lambda that then answers null for the empty pointer.
   `JsonPointerValue.of` takes a lambda of each (`PublicSurfaceTest`).
-- **The public surface is the one the hub's `docs/surface.md` names**, but for this experiment's format, which the hub
-  does not yet name, and nothing else is public, the module
+- **The public surface is the one the hub's `docs/surface.md` names**, but for `maxLengthCeiling()`, which the hub does
+  not yet name, and nothing else is public, the module
   requiring `java.base` and `io.ltr8.unicode.units` alone, neither transitively (`PublicSurfaceTest`). A member added
   or renamed is a change at the hub first.
 - **A read or a write allocates at most what the README states**, measured in the interpreter, each figure a ceiling,

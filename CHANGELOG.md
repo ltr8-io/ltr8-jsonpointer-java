@@ -5,8 +5,8 @@ port; its patch is this port's own.
 
 ## Unreleased
 
-An experiment for ltr8-io/ltr8-io-standards#99, not for release. Against 1.0.0 it removes released names, which in
-every port would be a major version.
+A format reads and writes a pointer in place of 1.0.0's parsers (ltr8-io/ltr8-io-standards#99). Against 1.0.0 it
+removes released names, so a caller of 1.0.0 changes its calls, as below.
 
 What a caller of 1.0.0 loses:
 
@@ -54,7 +54,7 @@ What it gains:
 
 What it must change:
 
-- Each removed call becomes a call on a format, and the README's table gives the one for each. A refusal of the
+- Each removed call becomes a call on a format, and the table below gives the one for each. A refusal of the
   caller's answers an exception and not a value; a value in place of a refusal is a `tryRead`'s empty.
 - `JsonPointerConstraintException.bound()` is a `long`, and was an `int`. The builder's figures are a `long`, and
   `build()` refuses one past an `int`.
@@ -68,6 +68,29 @@ What it must change:
 `Reason`, and `JsonPointerConstraintException`'s `Constraint` are unchanged. The README and the Javadoc of
 `JsonPointer.parseFragment` said `%7E30` is the escape `~0`. It is not: it decodes to `~30`, whose `~3` is no escape,
 and is refused. `%7E0`, `~%30` and `%7E%30` are each the escape `~0`.
+
+### What each removed method is now
+
+| Removed | The call that replaces it |
+|---|---|
+| `JsonPointer.parse(text)`, and of a range and of octets | `JsonPointerFormat.STANDARD.readJsonPointer(text)`, and the same |
+| `JsonPointer.tryParse(text)`, and the same | `JsonPointerFormat.STANDARD.tryReadJsonPointer(text)` |
+| `JsonPointer.isValid(text)`, and the same | `JsonPointerFormat.STANDARD.isValid(text)` |
+| `JsonPointer.parseFragment(text)`, `tryParseFragment`, `isValidFragment`, and the same | `JsonPointerFormat.FRAGMENT.readJsonPointer(text)`, `tryReadJsonPointer`, `isValid` |
+| `JsonPointer.parser()` | `JsonPointerFormat.builder()` |
+| `JsonPointer.fragmentParser()` | `JsonPointerFormat.builder().form(Form.FRAGMENT)` |
+| `JsonPointerParser<JsonPointer>`, `JsonPointerParser.Builder` | `JsonPointerFormat`, `JsonPointerFormat.Builder` |
+| `JsonPointerParser.parse(text)`, `tryParse`, `isValid` | `format.readJsonPointer(text)`, `tryReadJsonPointer`, `isValid` |
+| `Builder.reading(value, refusal)` and `parser.parse(text)` | `builder.readRefusal(refusal)`, and `format.readValue(text, value)` |
+| `parser.parse(text, start)`, and of a range and of octets | `format.readValue(text, start, value)`, and the same |
+| `parser.tryParse(text)` of a value function | `format.tryReadValue(text, value)` |
+| `JsonPointerRefusal<T>`, `JsonPointerRefusal.of(syntax, length)` | `JsonPointerFormat.ReadRefusal`, whose methods answer the exception to throw; a value in place of a refusal is `tryReadValue`'s empty |
+| `JsonPointerRefusal.throwing()` | `JsonPointerFormat.ReadRefusal.throwing()`, the default |
+| `pointer.writeText(builder)` | `JsonPointerFormat.STANDARD.write(builder, pointer)`, which holds the format's `maxLength` |
+| `pointer.writeText(bytes, offset)` | `JsonPointerFormat.STANDARD.write(bytes, offset, pointer)` |
+| `pointer.writeFragment(bytes, offset)` | `JsonPointerFormat.FRAGMENT.write(bytes, offset, pointer)` |
+| `Builder.maxLength(int)` and `minLength(int)` | `Builder.maxLength(long)` and `minLength(long)` |
+| `JsonPointerConstraintException.bound()`, an `int` | `bound()`, a `long` |
 
 ## 1.0.0 - 2026-12-17
 
