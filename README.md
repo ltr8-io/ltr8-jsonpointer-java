@@ -148,7 +148,9 @@ try {
 }
 ```
 
-**To raise it**, a caller makes a format, up to the greatest bound of the table:
+**To raise it**, a caller makes a format, up to the greatest bound of the table, which a format answers as
+`maxLengthCeiling()`, by its form: 8,192 or 65,536. A `MAX_LENGTH` refusal whose `bound()` is the format's
+`maxLengthCeiling()` cannot be moved by raising the option.
 
 ```java
 JsonPointerFormat longer = JsonPointerFormat.builder().maxLength(4_096).build();
@@ -320,11 +322,11 @@ format's `ReadRefusal` answers the exception that is thrown instead, handed the 
 the constraint and its bound. `tryReadValue` answers a refusal empty itself, never calling the refusal.
 `isValid` calls neither function.
 
-Nothing answers null. A fold whose last value is null is a fault of the value function, and `readValue` and
-`tryReadValue` alike throw a `NullPointerException` that names it, so that an empty `tryReadValue` is always a refusal
-and a null is never taken for one. A null between tokens is passed on to the next, and the value function may step
-from it; a null start is the caller's to give, and a read of the empty text from it throws. A node that is not there
-is a value of the caller's own, as the example's `missing` is.
+A value function may not answer null: every read through it, `readValue` and `tryReadValue` alike, throws a
+`NullPointerException` whose message is `the value function answered null`. What a fold answers is its last value. A
+null between tokens is passed on to the next, and the value function may step from it; a null start is the caller's to
+give, and a read of the empty text from it throws. A node that is not there is a value of the caller's own, as the
+example's `missing` is.
 
 A token is handed decoded. Where it is written as it reads, with no escape and in the fragment no percent-encoding,
 it is handed in place: the caller's own sequence, and the range where the token is in it, so nothing is copied. Any

@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -95,6 +96,34 @@ class CallerFunctionsTest {
         assertEquals(Optional.of("start"), TEXT.tryReadValue("", nothing));
         assertThrows(NullPointerException.class, () -> TEXT.tryReadValue("", JsonPointerValue.of(() -> null,
                 (value, token, from, to) -> value)));
+    }
+
+    /**
+     * Every read through a value function, of each form, of text and of octets, from the function's start and from one
+     * given: a fold whose last value is null is the same exception with the same message, and a refused text is still
+     * an empty {@code tryReadValue}. A null between tokens is passed on.
+     */
+    @Test
+    void aFoldWhoseLastValueIsNullIsTheSameNullPointerExceptionToEveryRead() {
+        JsonPointerValue<Object> nothing = JsonPointerValue.of(() -> "start", (value, token, from, to) -> null);
+        String text = "/a/b";
+        byte[] octets = text.getBytes(StandardCharsets.US_ASCII);
+        for (JsonPointerFormat format : List.of(TEXT, FRAGMENT)) {
+            for (Supplier<Object> read : List.<Supplier<Object>>of(() -> format.readValue(text, nothing),
+                    () -> format.readValue(octets, 0, octets.length, nothing), () -> format.readValue(text, "s", nothing),
+                    () -> format.readValue(octets, 0, octets.length, "s", nothing),
+                    () -> format.tryReadValue(text, nothing), () -> format.tryReadValue(octets, 0, octets.length, nothing),
+                    () -> format.tryReadValue(text, "s", nothing),
+                    () -> format.tryReadValue(octets, 0, octets.length, "s", nothing))) {
+                NullPointerException thrown = assertThrows(NullPointerException.class, read::get, format.form().name());
+                assertEquals("the value function answered null", thrown.getMessage(), format.form().name());
+            }
+            assertEquals(Optional.empty(), format.tryReadValue("a", nothing), "a refusal is empty");
+            assertEquals(Optional.empty(), format.tryReadValue("a", "s", nothing));
+            assertEquals(Optional.of("b"), format.tryReadValue(text, JsonPointerValue.of(() -> "start",
+                    (value, token, from, to) -> value == null ? token.subSequence(from, to).toString() : null)),
+                    "a null between tokens is passed on");
+        }
     }
 
     @Test

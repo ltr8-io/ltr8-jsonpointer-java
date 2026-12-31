@@ -38,6 +38,10 @@ What it gains:
 - `JsonPointerTextException`, an `IllegalArgumentException` and no `JsonPointerParserException`, with a `reason()` of
   its own enum, `JsonPointerTextException.Reason`, whose one member is `LONE_SURROGATE`: what a write of a caller's
   tokens throws by default where a token holds a surrogate that is not half of a pair, which no form spells.
+- `JsonPointerFormat.maxLengthCeiling()`, a `long`: the greatest `maxLength` the builder takes for the format's form,
+  8,192 in the text form and 65,536 in the fragment form, from the same source as the builder's check. A
+  `MAX_LENGTH` refusal whose `bound()` is the format's `maxLengthCeiling()` cannot be moved by raising the option
+  (ltr8-io/ltr8-io-standards#118).
 - `JsonPointerConstraintException.count()`, a `long`: the code points of the text its `MIN_LENGTH` or `MAX_LENGTH`
   was held to, of the text read, or of the text a write would have written in the format's form. Every constraint is
   a length, so every refusal has one. It is the `count` a read's and a write's `length` refusal are handed, and the

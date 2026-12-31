@@ -320,8 +320,43 @@ class LengthBoundTest {
             assertTrue(unset.isValid("/".repeat(bound)));
             assertEquals("MAX_LENGTH", answer(() -> unset.readJsonPointer("/".repeat(bound + 1))));
             int most = number(row[3]);
+            assertEquals(most, unset.maxLengthCeiling(), "the format answers the table's greatest bound");
             assertTrue(options(fragment).maxLength(most).build().isValid("/".repeat(most)));
             refused(options(fragment).maxLength(most + 1));
+        }
+    }
+
+    /**
+     * The format answers its ceiling by its form, whatever its {@code maxLength}; the builder takes it and refuses one
+     * more; and a text of one code point more, under a {@code maxLength} at the ceiling, is refused for
+     * {@code MAX_LENGTH} with the ceiling as its bound, by a read of text, of octets and by a write.
+     */
+    @Test
+    void aFormatAnswersItsCeilingWhichTheBuilderTakesAndATextPastItIsRefusedWithIt() {
+        assertEquals(8_192L, STANDARD.maxLengthCeiling());
+        assertEquals(65_536L, FRAGMENT.maxLengthCeiling());
+        for (Form form : Form.values()) {
+            long ceiling = form == Form.FRAGMENT ? 65_536 : 8_192;
+            assertEquals(ceiling, JsonPointerFormat.builder().form(form).build().maxLengthCeiling(), form.name());
+            assertEquals(ceiling, JsonPointerFormat.builder().form(form).maxLength(0).build().maxLengthCeiling(),
+                    "the ceiling is the form's, and not the option in force");
+            JsonPointerFormat widest = JsonPointerFormat.builder().form(form).maxLength(ceiling).build();
+            assertEquals(List.of(ceiling, ceiling), List.of(widest.maxLength(), widest.maxLengthCeiling()));
+            assertThrows(IllegalArgumentException.class,
+                    () -> JsonPointerFormat.builder().form(form).maxLength(widest.maxLengthCeiling() + 1).build());
+            assertTrue(widest.isValid("/".repeat((int) ceiling)));
+            String past = "/".repeat((int) ceiling + 1);
+            byte[] octets = past.getBytes(StandardCharsets.US_ASCII);
+            for (Supplier<Object> refused : List.<Supplier<Object>>of(() -> widest.readJsonPointer(past),
+                    () -> widest.readJsonPointer(octets, 0, octets.length), () -> {
+                        widest.write(new StringBuilder(), past);
+                        return null;
+                    })) {
+                JsonPointerConstraintException e = assertThrows(JsonPointerConstraintException.class, refused::get);
+                assertEquals(Constraint.MAX_LENGTH, e.constraint(), form.name());
+                assertEquals(widest.maxLengthCeiling(), e.bound(), form.name());
+                assertEquals(ceiling + 1, e.count(), form.name());
+            }
         }
     }
 
