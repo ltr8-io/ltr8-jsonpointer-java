@@ -245,8 +245,7 @@ public final class JsonPointerFormat {
      * judged before either function is first called, so a refused text calls neither; what either throws is the
      * read's. A value function may not answer null: every read through it, {@code readValue} and
      * {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is {@code the value function
-     * answered null}. What a fold answers is its last value;
-     * a null between tokens is passed on.
+     * answered null}. What a fold answers is its last value; a null between tokens is passed on.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
