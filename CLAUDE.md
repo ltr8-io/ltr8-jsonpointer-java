@@ -190,8 +190,9 @@ Each is easy to break silently; the test that holds it is named.
   `CallerFunctionsTest.thePointerValueReadsThePointerAfterItsStartsTokens`, `FormatParseAllocationTest`).
 - **A `tryRead` and `isValid` never call the refusal, nor make an exception**, and `isValid` calls no value function
   (`FormatTest.neitherATryReadNorTheCheckCallsTheRefusal`).
-- **No read answers null.** A fold whose last value is null throws a `NullPointerException` from `readValue` and
-  `tryReadValue` alike, so that an empty `tryRead` is a refusal alone
+- **No read answers null.** A value function may not answer null: every read through it, `readValue` and
+  `tryReadValue` alike, throws a `NullPointerException` whose message is `the value function answered null`, so an
+  empty `tryReadValue` always means a refusal. What a fold answers is its last value
   (`FormatTest.theValueFunctionIsGivenAtTheReadAndCalledOnlyForATextAdmitted`,
   `CallerFunctionsTest.aFoldWhoseLastValueIsNullThrowsFromAReadAndATryRead`).
 - **Every refusal method is handed the format that refused**, after what was read or written and before why, and
@@ -227,6 +228,10 @@ Each is easy to break silently; the test that holds it is named.
   does not grow with the text (`LengthBoundTest.noCharacterIsReadOfATextOfMoreThanTwiceTheBound`).
 - **`STANDARD` and `FRAGMENT` are the formats of the defaults**, and the README's table states the defaults and the
   greatest bounds (`HubVectorsTest`, `LengthBoundTest.theReadmeStatesTheBounds`).
+- **A format answers its ceiling**, `maxLengthCeiling()`, the greatest `maxLength` its builder takes, by its form:
+  8,192 or 65,536. The builder's check and the accessor share one source, `ceiling(Form)`, so the two cannot part. A
+  `MAX_LENGTH` refusal whose `bound()` is the format's `maxLengthCeiling()` cannot be moved by raising the option
+  (`LengthBoundTest.aFormatAnswersItsCeilingWhichTheBuilderTakesAndATextPastItIsRefusedWithIt`).
 - **The refusal is the first in text order of the lowest layer that refuses**: the fragment's grammar (`CHARACTER`,
   `PERCENT`), then the encoding (`ENCODING`), then the pointer (`START`, `ESCAPE`). `Reason` declares them in that
   order (`TextParseTest.theEncodingIsJudgedBeforeThePointer`, `TextParseTest.theFirstRefusalOfThePointerIsGiven`,

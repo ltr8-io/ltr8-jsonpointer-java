@@ -55,13 +55,13 @@ class FormatSurfaceTest {
         members.addAll(List.of("write(StringBuilder,JsonPointer)", "write(StringBuilder,List)",
                 "write(StringBuilder,String)", "write(byte[],int,JsonPointer)", "isWritable(CharSequence)",
                 "isWritable(JsonPointer)", "isWritable(List)", "builder()", "form()", "minLength()", "maxLength()",
-                "field STANDARD", "field FRAGMENT"));
+                "maxLengthCeiling()", "field STANDARD", "field FRAGMENT"));
         assertEquals(members, publicMembers(JsonPointerFormat.class));
         assertEquals(Set.of("form(Form)", "minLength(long)", "maxLength(long)", "readRefusal(ReadRefusal)",
                 "writeRefusal(WriteRefusal)", "build()"), publicMembers(JsonPointerFormat.Builder.class));
         assertEquals(List.of(Form.TEXT, Form.FRAGMENT), List.of(Form.values()));
         // A figure is a long, and its accessor answers the figure in force, the default included.
-        for (String length : List.of("minLength", "maxLength")) {
+        for (String length : List.of("minLength", "maxLength", "maxLengthCeiling")) {
             assertEquals(long.class, method(JsonPointerFormat.class, length).getReturnType());
         }
     }

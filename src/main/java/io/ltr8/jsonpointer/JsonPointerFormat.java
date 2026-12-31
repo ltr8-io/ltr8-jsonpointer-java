@@ -151,6 +151,26 @@ public final class JsonPointerFormat {
         return maxLength;
     }
 
+    /**
+     * The greatest {@code maxLength} the builder takes for this format's form, in code points: 8,192 in the text form
+     * and 65,536 in the fragment form, eight times the form's default. It is a bound on the option, and no limit: a
+     * text past it is refused for {@code MAX_LENGTH} like any other. A {@code MAX_LENGTH} refusal whose
+     * {@code bound()} is the format's {@code maxLengthCeiling()} cannot be moved by raising the option.
+     */
+    public long maxLengthCeiling() {
+        return ceiling(form);
+    }
+
+    /** The form's default {@code maxLength}, in code points. */
+    private static int defaultLength(Form form) {
+        return form == Form.FRAGMENT ? DEFAULT_FRAGMENT_LENGTH : DEFAULT_TEXT_LENGTH;
+    }
+
+    /** The greatest {@code maxLength} of the form, which {@link Builder#build()} and {@link #maxLengthCeiling()} share. */
+    private static int ceiling(Form form) {
+        return UPPER_BOUND * defaultLength(form);
+    }
+
     // ---- The pointer ----
 
     /** As {@link #readJsonPointer(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -223,12 +243,15 @@ public final class JsonPointerFormat {
      * What {@code value} folds of the tokens of the pointer {@code [from, to)} of {@code text} holds, from its
      * {@link JsonPointerValue#start()}, called once for the read, if the options admit the text. The whole text is
      * judged before either function is first called, so a refused text calls neither; what either throws is the
-     * read's. Nothing answers null: a fold whose last value is null is a fault of the value function, and is thrown
-     * as one, never answered and never taken for a refusal.
+     * read's. A value function may not answer null: every read through it, {@code readValue} and
+     * {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is {@code the value function
+     * answered null}, so an empty {@code tryReadValue} always means a refusal. What a fold answers is its last value;
+     * a null between tokens is passed on.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} or {@code value} is null, or the value function's last value is null
+     * @throws NullPointerException if {@code text} or {@code value} is null, or the value function's last value is null,
+     *         with the message {@code "the value function answered null"}
      */
     public <T> T readValue(CharSequence text, int from, int to, JsonPointerValue<T> value) {
         checked(text, from, to);
@@ -267,7 +290,8 @@ public final class JsonPointerFormat {
      *        from it throws, as any fold whose last value is null does
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} or {@code value} is null, or the fold's last value is null
+     * @throws NullPointerException if {@code text} or {@code value} is null, or the fold's last value is null, with the
+     *         message {@code "the value function answered null"}
      */
     public <T> T readValue(CharSequence text, int from, int to, T start, JsonPointerValue<T> value) {
         checked(text, from, to);
@@ -300,11 +324,13 @@ public final class JsonPointerFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, JsonPointerValue)} would answer, or empty where it would refuse
-     * the text. The refusal is not called. A fold whose last value is null throws, as there, and is not empty: empty
-     * is a refusal alone.
+     * the text. The refusal is not called. A value function may not answer null: every read through it,
+     * {@code readValue} and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
+     * {@code the value function answered null}, so an empty {@code tryReadValue} always means a refusal.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} or {@code value} is null, or the value function's last value is null
+     * @throws NullPointerException if {@code text} or {@code value} is null, or the value function's last value is null,
+     *         with the message {@code "the value function answered null"}
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, JsonPointerValue<T> value) {
         checked(text, from, to);
@@ -330,10 +356,13 @@ public final class JsonPointerFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, Object, JsonPointerValue)} would answer, or empty where it would
-     * refuse the text. The refusal is not called. A fold whose last value is null throws, and is not empty.
+     * refuse the text. The refusal is not called. A value function may not answer null: every read through it,
+     * {@code readValue} and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
+     * {@code the value function answered null}, so an empty {@code tryReadValue} always means a refusal.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} or {@code value} is null, or the fold's last value is null
+     * @throws NullPointerException if {@code text} or {@code value} is null, or the fold's last value is null, with the
+     *         message {@code "the value function answered null"}
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, T start, JsonPointerValue<T> value) {
         checked(text, from, to);
@@ -816,7 +845,8 @@ public final class JsonPointerFormat {
 
         /**
          * The greatest length of a text, in code points: 1,024 unless it is given and 8,192 at most in the text form,
-         * and 8,192 and 65,536 in the fragment form. At 0 the format takes the empty text alone.
+         * and 8,192 and 65,536 in the fragment form, the most a format answers as {@link #maxLengthCeiling()}. At 0
+         * the format takes the empty text alone.
          */
         public Builder maxLength(long maxLength) {
             this.maxLength = OptionalLong.of(maxLength);
@@ -848,9 +878,8 @@ public final class JsonPointerFormat {
          *         bound, or {@code minLength} is greater than {@code maxLength}, given or by default
          */
         public JsonPointerFormat build() {
-            int defaultLength = form == Form.FRAGMENT ? DEFAULT_FRAGMENT_LENGTH : DEFAULT_TEXT_LENGTH;
-            int upperBound = UPPER_BOUND * defaultLength;
-            long max = maxLength.orElse(defaultLength);
+            int upperBound = ceiling(form);
+            long max = maxLength.orElse(defaultLength(form));
             long min = minLength.orElse(0);
             if (min < 0) {
                 throw new IllegalArgumentException("minLength is negative: " + min);
