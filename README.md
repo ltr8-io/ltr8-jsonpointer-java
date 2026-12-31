@@ -212,15 +212,17 @@ when first asked.
 generic in what it reads.
 
 - **The form** is an option, `form(Form.TEXT)`, the default, or `form(Form.FRAGMENT)`: one value written two ways.
-  `JsonPointerFormat.STANDARD` is the text form of no option set, and `JsonPointerFormat.FRAGMENT` the fragment form.
+  `JsonPointerFormat.STANDARD` is the text form of no option set, RFC 6901's reading under the library's default
+  bounds, and `JsonPointerFormat.FRAGMENT` the fragment form.
   The other options are `minLength` and `maxLength`, whose default and greatest figures are the form's,
   [above](#the-bound-on-a-texts-length).
 - **The reads** are each of a `CharSequence`, a range `[from, to)` of one, and a range of a `byte[]`:
   `readJsonPointer`; `readString`, the text as it was given, judged by every option, as a `String`; and
   `readValue(text, value)` and `readValue(text, start, value)`, a `JsonPointerValue` given at the read
-  ([below](#the-callers-functions)). `tryRead…` beside each answers empty in place of refusing, and `isValid` a
-  boolean; neither calls the refusal or makes an exception. A `readString` of octets decodes them as UTF-8 in the
-  text form, and as ASCII in the fragment form, which admits nothing else.
+  ([below](#the-callers-functions)). `tryReadJsonPointer`, `tryReadString` and `tryReadValue` beside each answer
+  empty in place of refusing, and `isValid` a boolean; neither calls the refusal or makes an exception. A
+  `readString` of octets decodes them as UTF-8 in the text form, and as ASCII in the fragment form, which admits
+  nothing else.
 - **The refusals** are on the builder: `readRefusal(ReadRefusal)` and `writeRefusal(WriteRefusal)`, the interfaces
   `JsonPointerFormat.ReadRefusal` and `JsonPointerFormat.WriteRefusal`. Each method answers the exception to throw, and
   never a value; `ReadRefusal.throwing()` and `WriteRefusal.throwing()`, the default, answer
@@ -272,32 +274,6 @@ refuses for `MIN_LENGTH`; the hub's `choice-length-limit` holds two such texts. 
 code points, so a `maxLength` never parts them, and the text form has one text of a pointer. `readString` with
 `write(StringBuilder, String)` always goes both ways, keeping the spelling, and the length, read.
 
-### What each removed method is now
-
-| Removed | The call that replaces it |
-|---|---|
-| `JsonPointer.parse(text)`, and of a range and of octets | `JsonPointerFormat.STANDARD.readJsonPointer(text)`, and the same |
-| `JsonPointer.tryParse(text)`, and the same | `JsonPointerFormat.STANDARD.tryReadJsonPointer(text)` |
-| `JsonPointer.isValid(text)`, and the same | `JsonPointerFormat.STANDARD.isValid(text)` |
-| `JsonPointer.parseFragment(text)`, `tryParseFragment`, `isValidFragment`, and the same | `JsonPointerFormat.FRAGMENT.readJsonPointer(text)`, `tryReadJsonPointer`, `isValid` |
-| `JsonPointer.parser()` | `JsonPointerFormat.builder()` |
-| `JsonPointer.fragmentParser()` | `JsonPointerFormat.builder().form(Form.FRAGMENT)` |
-| `JsonPointerParser<JsonPointer>`, `JsonPointerParser.Builder` | `JsonPointerFormat`, `JsonPointerFormat.Builder` |
-| `JsonPointerParser.parse(text)`, `tryParse`, `isValid` | `format.readJsonPointer(text)`, `tryReadJsonPointer`, `isValid` |
-| `Builder.reading(value, refusal)` and `parser.parse(text)` | `builder.readRefusal(refusal)`, and `format.readValue(text, value)` |
-| `parser.parse(text, start)`, and of a range and of octets | `format.readValue(text, start, value)`, and the same |
-| `parser.tryParse(text)` of a value function | `format.tryReadValue(text, value)` |
-| `JsonPointerRefusal<T>`, `JsonPointerRefusal.of(syntax, length)` | `JsonPointerFormat.ReadRefusal`, whose methods answer the exception to throw; a value in place of a refusal is `tryReadValue`'s empty |
-| `JsonPointerRefusal.throwing()` | `JsonPointerFormat.ReadRefusal.throwing()`, the default |
-| `pointer.writeText(builder)` | `JsonPointerFormat.STANDARD.write(builder, pointer)`, which holds the format's `maxLength` |
-| `pointer.writeText(bytes, offset)` | `JsonPointerFormat.STANDARD.write(bytes, offset, pointer)` |
-| `pointer.writeFragment(bytes, offset)` | `JsonPointerFormat.FRAGMENT.write(bytes, offset, pointer)` |
-| `Builder.maxLength(int)` and `minLength(int)` | `Builder.maxLength(long)` and `minLength(long)` |
-| `JsonPointerConstraintException.bound()`, an `int` | `bound()`, a `long` |
-
-The format's own `violation(pointer)` and `violation(tokens)`, which this experiment added and no release held, are
-`isWritable(pointer)` and `isWritable(tokens)`.
-
 A write of a pointer longer than a format takes needs a format of a larger `maxLength`, up to the greatest. Past it no
 format writes it; `text()` and `fragment()` give the pointer's own text in either form, of any length, which is no
 format's write and is held to no bound.
@@ -313,8 +289,12 @@ A `JsonPointerValue` is a fold: given the value of the tokens so far and the nex
 value, the value of the empty pointer. `readValue(text, start, value)` and its ranged and octet forms begin from the
 `start` they are given, as the document a pointer is evaluated in. `readValue(text, value)` and
 `tryReadValue(text, value)` begin from the value function's own `start()`, called once a read, so that a fold that
-changes its value makes a new one for each read and the format holds none. `JsonPointerValue.of(start, token)` makes
-one of two lambdas.
+changes its value makes a new one for each read and the format holds none.
+
+`JsonPointerValue` has two methods, `start()` and `token`, and neither has a default, so it is no functional
+interface: a lambda is not one, and `readValue(text, (node, token, start, end) -> …)` does not compile. A caller
+writes `JsonPointerValue.of(start, token)`, of two lambdas, the first a `Supplier` and the second a
+`JsonPointerValue.TokenFunction`, as the example below does, or a class of its own that implements both methods.
 
 The whole text is judged before `start` or `token` is first called, so a refused text is never folded, and the
 format's `ReadRefusal` answers the exception that is thrown instead, handed the reason and the index
@@ -379,9 +359,11 @@ JsonPointerFormat telling = JsonPointerFormat.builder().readRefusal(new JsonPoin
 }).build();
 ```
 
-`JsonPointerValue.pointer()` is the value function `readJsonPointer` reads with: a format reading with it builds the
-pointer directly, and from a start value of its own the pointer of the start's tokens and then the text's. A null
-start is the empty pointer to its first token; a read of the empty text from it throws, as with every value function.
+`JsonPointerValue.pointer()` is the value function whose read answers what `readJsonPointer` answers:
+`readValue(text, JsonPointerValue.pointer())` is `readJsonPointer(text)`'s pointer, and from a start value of its own
+the pointer of the start's tokens and then the text's. `readJsonPointer` calls no value function. A format reading
+with `pointer()` builds the pointer directly, as `readJsonPointer` does, and never calls its `token`. A null start is
+the empty pointer to its first token; a read of the empty text from it throws, as with every value function.
 
 ## What a read allocates
 
@@ -433,18 +415,19 @@ neither captures anything. The refusal of a format built for the measure answers
 What is written into the caller's buffer allocates nothing: a format's `write` into a `byte[]`, and into a
 `StringBuilder` with room for the text, of a pointer and of a `String`; `isWritable` of a pointer; and `textOctets`,
 `fragmentOctets`, `size`, `token`, `arrayIndex` and the `text()` a pointer holds. A write of a caller's tokens copies
-their list to an array once, 48 bytes for three, and so does `isWritable` of them; a write refused for its length
-allocates only what its refusal makes.
+their list to an array once, 48 bytes for three, and so does `isWritable` of them. A write of a pointer or of a
+`String` refused for its length allocates only what its refusal makes, and a write of tokens refused for it the copy
+of their list too, 40 bytes for two.
 
-These figures are the parser's of 1.0.0, measured on JDK 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed
-oops and class pointers and without compact object headers, which is the default to JDK 26 and which
-`parseAllocation` sets on later JDKs, **in the interpreter** (`-Xint`). Every figure was the same on JDK 21, 24, 25
-and 26. The format's reads were measured on JDK 21.0.12 to the same figures, and every figure is held as a ceiling
-on JDK 21.0.12 and 27.0.1. The interpreter allocates exactly what the bytecode does, the same on every run; compiled
-code only allocates less, because C2's escape analysis removes an object, such as the `Optional` a `tryRead`
-returns, at some call sites and not at others. So each figure is the most a call allocates. On JDK 26 and later the
-JDK's decoder, through which a token read from octets or from a fragment's percent-encoding is made, allocates a
-`String` of its own and drops it, 24 bytes a token; the figures count it as the value's.
+These figures are the format's, as `FormatParseAllocationTest` measures them, on JDK 25.0.2 (Oracle HotSpot, 64-bit,
+arm64), with compressed oops and class pointers and without compact object headers, which is the default to JDK 26
+and which `parseAllocation` sets on later JDKs, **in the interpreter** (`-Xint`). Every figure is the same on JDK
+21.0.12, and on JDK 27.0.1 every figure but a value made through the JDK's decoder. The interpreter allocates exactly
+what the bytecode does, the same on every run; compiled code only allocates less, because C2's escape analysis
+removes an object, such as the `Optional` a `tryRead` returns, at some call sites and not at others. So each figure
+is the most a call allocates. On JDK 26 and later the JDK's decoder, through which a token read from octets or from a
+fragment's percent-encoding is made, allocates a `String` of its own and drops it, 24 bytes a token; the figures
+count it as the value's.
 
 `FormatParseAllocationTest` holds every figure as a ceiling, and a figure of zero to zero: a call fails it only by
 allocating more, since a figure guards against a regression and a JDK that allocates less has made none.
@@ -463,10 +446,17 @@ least one of either. Between that and twice the bound in `char`s, a `String` is 
 `codePointCount`, and any other sequence is read as far as tells whether enough of its `char`s are pairs; octets are
 read up to four times the bound, as far as tells.
 
-Nanoseconds a call, of the parser of 1.0.0, whose reads and writes the format's are; the format was not timed.
-Median of 14 timed runs over two JVMs, each entry in a JVM of its own, cycling through 1,024
-distinct pointers of four tokens and 43 to 47 characters, such as `/definitions/address7/properties/street_name`,
-JDK 25.0.2, Apple M3 Max, JIT warmed, with the JDK's nearest call beside each where it has one:
+The figures below are of this repository's first commit, `1e8bfb2`, imported before 1.0.0, and no format's read or
+write has been measured. No benchmark that made them is in this repository or its history. Each row names the call
+measured then, a static read or write of `JsonPointer` since removed, over a scanner since changed. The format's call
+in its place is `JsonPointerFormat.STANDARD`'s `readJsonPointer`, `tryReadJsonPointer` and `isValid` for
+`JsonPointer.parse`, `tryParse` and `isValid`; `JsonPointerFormat.FRAGMENT`'s `readJsonPointer` and `isValid` for
+`parseFragment` and `isValidFragment`; a format's `readValue(text, start, value)` for `parse(text, start, value,
+refusal)`; and a format's `write` into a `byte[]` or a `StringBuilder` for `writeText` and `writeFragment`.
+`arrayIndex` and `fragment()` keep their names. Nanoseconds a call, median of 14 timed runs over two JVMs,
+each entry in a JVM of its own, cycling through 1,024 distinct pointers of four tokens and 43 to 47 characters, such
+as `/definitions/address7/properties/street_name`, JDK 25.0.2, Apple M3 Max, JIT warmed, with the JDK's nearest call
+beside each where it has one:
 
 | | ns | The JDK's |
 |---|---|---|
@@ -474,7 +464,7 @@ JDK 25.0.2, Apple M3 Max, JIT warmed, with the JDK's nearest call beside each wh
 | `JsonPointer.tryParse` | 60 | |
 | `JsonPointer.isValid`, a `String` / a `byte[]` | 19 / 23 | |
 | `JsonPointer.parse(byte[], from, to)` | 124 | |
-| a parser reading with a fold that keeps its value, `parse(text, start)`, a `String` / a `byte[]` | 38 / 47 | |
+| `JsonPointer.parse(text, start, value, refusal)`, a fold that keeps its value, a `String` / a `byte[]` | 38 / 47 | |
 | `JsonPointer.parseFragment` / `isValidFragment` | 103 / 62 | |
 | `arrayIndex`, a five-digit token | 7.8 | |
 | `writeText` into a `byte[]` | 48 | `text().getBytes(UTF_8)` of a held text: 10 |
@@ -482,10 +472,10 @@ JDK 25.0.2, Apple M3 Max, JIT warmed, with the JDK's nearest call beside each wh
 | `fragment()` / `writeFragment` into a `byte[]` | 96 / 98 | |
 
 A pointer read from octets makes each token's `String` through the JDK's decoder, about 11 ns a token, which is
-where `parse(byte[], from, to)` spends what the fold over the same octets does not. `writeText` into a
-`StringBuilder` appends the text a pointer holds, and otherwise writes it without making its `String`, so it is
-never slower than `append(text())`. Where the text is held, `getBytes` writes it faster than `writeText` encodes
-the tokens into the caller's array, at the cost of the array it returns.
+where `parse(byte[], from, to)` spent what the fold over the same octets did not. A format's `write` into a
+`StringBuilder`, in the text form, appends the text a pointer holds, and otherwise writes it without making its
+`String`, as `writeText` did. Where the text is held, `getBytes` wrote it faster than `writeText` encoded the tokens
+into the caller's array, at the cost of the array it returns.
 
 ## Building
 

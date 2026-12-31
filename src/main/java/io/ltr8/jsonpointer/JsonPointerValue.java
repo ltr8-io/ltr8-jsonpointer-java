@@ -32,8 +32,11 @@ import java.util.function.Supplier;
  *
  * <p>The whole text is judged before {@code start} or {@code token} is first called, so a refused text calls neither.
  * A function that captures nothing serves every read, and where it allocates nothing, neither does the read over a
- * {@link CharSequence} of tokens that need no decoding. {@link #of} makes one of two lambdas, and {@link #pointer()}
- * is the one that makes a {@link JsonPointer}.
+ * {@link CharSequence} of tokens that need no decoding. {@link #pointer()} is the one that makes a {@link JsonPointer}.
+ *
+ * <p>It has two methods and neither has a default, so it is no functional interface, and a lambda is not one:
+ * {@link #of} makes one of two lambdas, a {@link Supplier} and a {@link TokenFunction}. A class of the caller's own
+ * may implement both methods.
  *
  * @param <T> the value the read returns
  */
@@ -84,8 +87,9 @@ public interface JsonPointerValue<T> {
     }
 
     /**
-     * The value function {@link JsonPointerFormat#readJsonPointer(CharSequence)} reads with: the pointer of its start
-     * value's tokens and then the text's, so that a read given no start value reads the text's pointer. Its
+     * The value function whose read answers what {@link JsonPointerFormat#readJsonPointer(CharSequence)} answers: the
+     * pointer of its start value's tokens and then the text's, so that a read given no start value reads the text's
+     * pointer. {@code readJsonPointer} calls no value function. Its
      * {@code token} steps from a null value as from the empty pointer, and a read of the empty pointer answers its
      * start value, as with every value function, and so throws from a null start. A format reading with it calls
      * {@code start} as for any value function and never {@code token}: it builds the pointer directly, its array of
